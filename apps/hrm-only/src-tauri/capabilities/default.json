@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window permissions",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "updater:default",
+    "process:allow-restart",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://api.ikeeperp.com/*" },
+        { "url": "https://*.ikeeperp.com/*" },
+        { "url": "http://localhost:*/*" }
+      ]
+    }
+  ]
+}

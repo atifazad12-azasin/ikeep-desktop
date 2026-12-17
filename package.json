@@ -1,0 +1,14 @@
+{
+  "name": "ikeep-desktop",
+  "private": true,
+  "scripts": {
+    "dev:erp": "pnpm --filter erp-only tauri dev",
+    "dev:hrm": "pnpm --filter hrm-only tauri dev",
+    "dev:erphrm": "pnpm --filter erp-hrm tauri dev",
+    "build:erp": "pnpm --filter erp-only tauri build",
+    "build:hrm": "pnpm --filter hrm-only tauri build",
+    "build:erphrm": "pnpm --filter erp-hrm tauri build",
+    "release:manifest": "node scripts/make-latest-json.mjs"
+  },
+  "packageManager": "pnpm@9.15.0"
+}

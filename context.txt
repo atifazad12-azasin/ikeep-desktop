@@ -1,0 +1,24 @@
+Project: iKeep Desktop — iKeep ERP (multi-tenant SaaS, NestJS+Prisma+Postgres backend, React+Vite+TS frontend) ki lightweight Windows desktop apps.
+
+Folders (meri PC par):
+- Desktop project (khali, yahan banana hai): H:\Projects\ikeep\ikeep-desktop
+- Existing ERP (sirf read-only reference): H:\Projects\ikeep\ikeep-erp
+
+Teen apps, ek monorepo (pnpm) se: 1) HRM only, 2) ERP only, 3) ERP+HRM.
+packages/core (DB, sync, auth, updater, licensing), packages/erp-ui, packages/hrm-ui; apps/hrm-only, apps/erp-only, apps/erp-hrm.
+
+Decisions:
+- Tauri v2 (lightweight, Electron nahi). Existing React frontend reuse.
+- Pehle ERP-only poori, phir HRM aur combined.
+- Offline-first: SQLite + SQLCipher in %APPDATA%, UUID ids, soft delete, outbox sync queue (idempotent operation_id), pull cursor /sync/changes, push /sync/push (NestJS mein naye endpoints banane honge).
+- Conflict: master data = last-write-wins; accounting/stock = append-only. Har device ka apna invoice/voucher number prefix.
+- Security: token/DB key Windows Credential Manager mein; passwords plain nahi.
+- Auto-update (tauri updater, signed), update se pehle DB backup, fail par rollback.
+- Plan gating: desktop plan feature flags (plan-catalog.ts) follow kare; locked modules desktop par bhi band (Option A). Server par push par assertFeature dobara check.
+- Teen client types: (1) sirf online plan, (2) online plan + desktop (plan wale modules sync), (3) sirf desktop = standalone license (app_type, modules, max_devices, expires_at, signed license file, online activation, grace period, local backup lazmi, single-PC pehle, LAN mode baad mein, "Migrate to Cloud" tool baad mein).
+- Auto backup web par paid hai: desktop mein local backup sirf safety/rollback ke liye, user-facing feature ke taur par nahi (final faisla baqi).
+- Starter plan: Dashboard, Sales, Purchase, Expense, Payment, Receipt (no cheque), Capital, Accounts, Journal, Inventory (1 warehouse), Customer/Supplier, Product, Reports (no Production), Settings (no Users/Roles), Feedback, Subscription.
+
+Phases: P0 shell+SQLite+login+offline indicator → P1 sync engine+backend endpoints → P2 POS/Sales offline → P3 HRM offline → P4 SQLCipher+keyring+licensing → P5 auto-update+backup/rollback → P6 3 build profiles+installers → P7 add-ons (receipt printing, barcode, ZKTeco, LAN mode).
+
+Mera usage limited hai: concise jawab do, sirf badli hui files dikhao, har phase ke end par chhota status note. Is project mein files tum khud likho aur build chalao. Shuru P0 se karo.

@@ -1,0 +1,11 @@
+node_modules
+dist
+target
+*.log
+.env
+
+release
+scripts/.build-*.json
+*.key
+.env.*
+gen

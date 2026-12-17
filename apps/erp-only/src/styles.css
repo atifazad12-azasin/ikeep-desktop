@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+
+@source "../../../packages/core/src";
+@source "../../../packages/erp-ui/src";
+@source "../../../packages/hrm-ui/src";
