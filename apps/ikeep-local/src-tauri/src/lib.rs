@@ -1,6 +1,8 @@
 // iKeep desktop (standalone): runs PostgreSQL + the NestJS backend locally and shows the web app on top.
 mod backup;
+mod cloud;
 mod stack;
+mod update;
 
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
@@ -17,7 +19,12 @@ fn stack_info(app: tauri::AppHandle) -> serde_json::Value {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if !cfg!(debug_assertions) {
+        // needs plugins.updater (pubkey/endpoints) from the release override - see scripts/build-local.mjs
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .manage(stack::Stack::default())
         .invoke_handler(tauri::generate_handler![
             stack_status,
@@ -25,7 +32,15 @@ pub fn run() {
             backup::backup_create,
             backup::backup_list,
             backup::backup_restore,
-            backup::backup_open_folder
+            backup::backup_open_folder,
+            cloud::cloud_status,
+            cloud::cloud_login,
+            cloud::cloud_logout,
+            cloud::cloud_request,
+            cloud::cloud_store_get,
+            cloud::cloud_store_set,
+            update::update_check,
+            update::update_install
         ])
         .setup(|app| {
             // Window is created here (not in tauri.conf.json) so desktop-only UI (shell.js) is injected into every page

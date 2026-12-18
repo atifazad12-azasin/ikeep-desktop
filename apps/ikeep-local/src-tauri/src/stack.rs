@@ -14,8 +14,8 @@ pub const API_PORT: u16 = 38500;
 pub const PG_PORT: u16 = 38501;
 // Public half of the license signing key (output of backend `node scripts/gen-license-keys.js`). Safe to ship.
 // License server. Staging for now; switch to https://api.ikeeperp.com/api for production builds.
-const LICENSE_API_URL: &str = "https://staging-api.ikeeperp.com/api";
-const LICENSE_PUBKEY_B64: &str = "REPLACE_WITH_LICENSE_PUBKEY_B64";
+pub const LICENSE_API_URL: &str = "https://staging-api.ikeeperp.com/api";
+const LICENSE_PUBKEY_B64: &str = "EEu3NYkSMjscGBT0go4E9W6WA+5xS9RkB/yKqpel8Zc=";
 
 #[derive(Default, Clone, Serialize)]
 pub struct Status {

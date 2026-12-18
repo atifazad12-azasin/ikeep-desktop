@@ -11,7 +11,7 @@
     "release:manifest": "node scripts/make-latest-json.mjs",
     "prepare:local": "pnpm --filter ikeep-local prepare:runtime",
     "dev:local": "pnpm --filter ikeep-local tauri dev",
-    "build:local": "pnpm --filter ikeep-local tauri build"
+    "build:local": "node scripts/build-local.mjs"
   },
   "packageManager": "pnpm@9.15.0"
 }
