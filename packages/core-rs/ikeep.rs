@@ -23,12 +23,58 @@ fn entry(app: &AppHandle, name: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(&app.config().identifier, name).map_err(|e| e.to_string())
 }
 
+// Windows Credential Manager limits one secret to 2560 bytes (= 1280 UTF-16 chars). A JWT with many
+// permissions can exceed that, so long values are split: "name" = "chunks:N", pieces in "name#0".."name#N-1".
+const SECRET_CHUNK: usize = 1000;
+
 fn secret_read(app: &AppHandle, name: &str) -> Result<Option<String>, String> {
-    match entry(app, name)?.get_password() {
-        Ok(v) => Ok(Some(v)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+    let first = match entry(app, name)?.get_password() {
+        Ok(v) => v,
+        Err(keyring::Error::NoEntry) => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    if let Some(n) = first.strip_prefix("chunks:").and_then(|n| n.parse::<usize>().ok()) {
+        let mut out = String::new();
+        for i in 0..n {
+            match entry(app, &format!("{}#{}", name, i))?.get_password() {
+                Ok(v) => out.push_str(&v),
+                Err(keyring::Error::NoEntry) => return Ok(None),
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        return Ok(Some(out));
+    }
+    Ok(Some(first))
+}
+
+fn secret_remove(app: &AppHandle, name: &str) -> Result<(), String> {
+    let first = match entry(app, name)?.get_password() {
+        Ok(v) => Some(v),
+        Err(keyring::Error::NoEntry) => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    if let Some(n) = first.as_deref().and_then(|f| f.strip_prefix("chunks:")).and_then(|n| n.parse::<usize>().ok()) {
+        for i in 0..n {
+            let _ = entry(app, &format!("{}#{}", name, i))?.delete_credential();
+        }
+    }
+    match entry(app, name)?.delete_credential() {
+        Ok(_) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+fn secret_write(app: &AppHandle, name: &str, value: &str) -> Result<(), String> {
+    secret_remove(app, name)?;
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= SECRET_CHUNK {
+        return entry(app, name)?.set_password(value).map_err(|e| e.to_string());
+    }
+    let pieces: Vec<String> = chars.chunks(SECRET_CHUNK).map(|c| c.iter().collect()).collect();
+    for (i, p) in pieces.iter().enumerate() {
+        entry(app, &format!("{}#{}", name, i))?.set_password(p).map_err(|e| e.to_string())?;
+    }
+    entry(app, name)?.set_password(&format!("chunks:{}", pieces.len())).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -38,15 +84,12 @@ pub fn secret_get(app: AppHandle, name: String) -> Result<Option<String>, String
 
 #[tauri::command]
 pub fn secret_set(app: AppHandle, name: String, value: String) -> Result<(), String> {
-    entry(&app, &name)?.set_password(&value).map_err(|e| e.to_string())
+    secret_write(&app, &name, &value)
 }
 
 #[tauri::command]
 pub fn secret_delete(app: AppHandle, name: String) -> Result<(), String> {
-    match entry(&app, &name)?.delete_credential() {
-        Ok(_) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(e.to_string()),
-    }
+    secret_remove(&app, &name)
 }
 
 #[tauri::command]
@@ -274,4 +317,88 @@ pub fn license_verify(payload: String, signature: String) -> Result<bool, String
     let sig_bytes = B64.decode(signature).map_err(|e| e.to_string())?;
     let sig = Signature::from_slice(&sig_bytes).map_err(|e| e.to_string())?;
     Ok(vk.verify(payload.as_bytes(), &sig).is_ok())
+}
+
+// ---- Google sign-in (system browser + loopback redirect, implicit id_token flow) ----
+// Google console mein Authorized redirect URI add karni hai: http://127.0.0.1:53682
+const GOOGLE_PORT: u16 = 53682;
+
+fn open_browser(url: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    let r = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(url).spawn();
+    r.map(|_| ()).map_err(|e| format!("Browser nahi khula: {e}"))
+}
+
+fn google_flow(client_id: &str) -> Result<String, String> {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    let mut nb = [0u8; 16];
+    OsRng.fill_bytes(&mut nb);
+    let nonce: String = nb.iter().map(|b| format!("{:02x}", b)).collect();
+
+    let listener = TcpListener::bind(("127.0.0.1", GOOGLE_PORT)).map_err(|e| format!("Port {GOOGLE_PORT} busy hai: {e}"))?;
+    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    let url = format!(
+        "https://accounts.google.com/o/oauth2/v2/auth?client_id={client_id}&redirect_uri=http%3A%2F%2F127.0.0.1%3A{GOOGLE_PORT}&response_type=id_token&scope=openid%20email%20profile&nonce={nonce}&prompt=select_account"
+    );
+    open_browser(&url)?;
+
+    let deadline = Instant::now() + Duration::from_secs(180);
+    let page = "<html><body style=\"font-family:sans-serif;padding:40px\"><p id=m>Signing in...</p><script>var h=location.hash.slice(1);var m=document.getElementById('m');if(h){fetch('/cb?'+h).then(function(){m.textContent='Login ho gaya. Ye tab band kar dein aur iKeep par wapas jayen.'})}else{m.textContent='Google se token nahi mila.'}</script></body></html>";
+    loop {
+        if Instant::now() > deadline {
+            return Err("Google login ka time khatam ho gaya".into());
+        }
+        let mut s = match listener.accept() {
+            Ok((s, _)) => s,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            }
+            Err(e) => return Err(e.to_string()),
+        };
+        s.set_nonblocking(false).ok();
+        s.set_read_timeout(Some(Duration::from_secs(5))).ok();
+        let mut buf = [0u8; 8192];
+        let n = s.read(&mut buf).unwrap_or(0);
+        let req = String::from_utf8_lossy(&buf[..n]).to_string();
+        let path = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/").to_string();
+        let reply = |s: &mut std::net::TcpStream, code: &str, ct: &str, body: &str| {
+            let _ = write!(s, "HTTP/1.1 {code}\r\nContent-Type: {ct}; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        };
+        if let Some(q) = path.strip_prefix("/cb?") {
+            reply(&mut s, "200 OK", "text/plain", "ok");
+            if let Some(tok) = q.split('&').find_map(|p| p.strip_prefix("id_token=")) {
+                let ok = tok
+                    .split('.')
+                    .nth(1)
+                    .and_then(|p| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(p).ok())
+                    .and_then(|b| serde_json::from_slice::<J>(&b).ok())
+                    .map(|j| j["nonce"].as_str() == Some(nonce.as_str()))
+                    .unwrap_or(false);
+                if !ok {
+                    return Err("Google response verify nahi hua (nonce)".into());
+                }
+                return Ok(tok.to_string());
+            }
+            return Err("Google ne login mana kar diya".into());
+        } else if path == "/" || path.starts_with("/?") {
+            reply(&mut s, "200 OK", "text/html", page);
+        } else {
+            reply(&mut s, "404 Not Found", "text/plain", "");
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn google_id_token(client_id: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || google_flow(&client_id))
+        .await
+        .map_err(|e| e.to_string())?
 }

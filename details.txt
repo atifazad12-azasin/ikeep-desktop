@@ -1,0 +1,4 @@
+ERP: pnpm dev:erp
+ERP + HRM: pnpm dev:erphrm
+Sirf HRM: pnpm dev:hrm
+Local: pnpm dev:local

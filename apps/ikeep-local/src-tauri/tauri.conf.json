@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "iKeep ERP",
+  "version": "0.0.1",
+  "identifier": "com.ikeep.local",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "../../erp-only/src-tauri/icons/32x32.png",
+      "../../erp-only/src-tauri/icons/128x128.png",
+      "../../erp-only/src-tauri/icons/icon.ico"
+    ],
+    "resources": { "runtime/**/*": "runtime/" }
+  }
+}

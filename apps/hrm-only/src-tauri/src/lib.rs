@@ -25,6 +25,7 @@ pub fn run() {
             ikeep::secret_set,
             ikeep::secret_delete,
             ikeep::device_name,
+            ikeep::google_id_token,
             ikeep::license_verify,
             zk::zk_pull
         ])

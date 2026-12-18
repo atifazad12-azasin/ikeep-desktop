@@ -1,10 +1,10 @@
-import { AppShell } from "@ikeep/core";
-import { HrmApp } from "@ikeep/hrm-ui";
+import { AppShell, canAccess } from "@ikeep/core";
+import { HRM_NAV, HrmApp } from "@ikeep/hrm-ui";
 
 export default function App() {
   return (
-    <AppShell title="iKeep HRM">
-      {(sync) => <HrmApp tick={sync.lastSync} onChanged={() => sync.syncNow()} />}
+    <AppShell title="iKeep HRM" nav={(s) => HRM_NAV.filter((i) => canAccess(s, "hrm"))}>
+      {(sync, _session, page) => <HrmApp page={page} tick={sync.lastSync} onChanged={() => sync.syncNow()} />}
     </AppShell>
   );
 }

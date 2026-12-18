@@ -16,3 +16,5 @@ export { default as LicenseGate } from "./LicenseGate";
 export { default as BootGuard } from "./BootGuard";
 export { default as UpdateBar } from "./UpdateBar";
 export { default as AppShell } from "./AppShell";
+export * from "./nav";
+export { default as Logo } from "./Logo";

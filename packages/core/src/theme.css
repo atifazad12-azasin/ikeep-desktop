@@ -1,0 +1,108 @@
+/* iKeep desktop theme - same palette/typography as the web app (ikeep-frontend index.css). */
+:root {
+  --sidebar-bg: #0a3868; --sidebar-border: #163f73; --sidebar-active-bg: #1170ac; --sidebar-hover-bg: #0f4a7d;
+  --sidebar-text: #bfd9ec; --sidebar-icon: #7fb3d9; --sidebar-text-dark: #6b93b5;
+  --primary: #1170ac; --primary-hover: #0d5a8a;
+  --app-bg: #f5f8fc; --card-bg: #ffffff; --header-bg: #ffffff; --bg-muted: #f1f5fb;
+  --text-main: #101828; --text-secondary: #344054; --text-light: #667085; --text-lighter: #98a2b3;
+  --border-main: #e4e7ec; --border-input: #d0d5dd;
+  --success-bg: #ecfdf3; --success-text: #067647; --danger-bg: #fef3f2; --danger-text: #b42318;
+  --warn-bg: #fffaeb; --warn-text: #b54708; --info-bg: #eff4ff; --info-text: #175cd3;
+}
+html body { font-family: "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif; background: var(--app-bg); color: var(--text-main); font-size: 14px; -webkit-font-smoothing: antialiased; }
+button:not(:disabled) { cursor: pointer; }
+
+/* ---- look for the existing pages (they use plain tailwind classes) ---- */
+.bg-slate-900 { background-color: var(--primary); }
+.bg-slate-900:hover:not(:disabled) { background-color: var(--primary-hover); }
+.shadow { box-shadow: 0 1px 2px rgba(16, 24, 40, .05); border: 1px solid var(--border-main); }
+input:not([type="checkbox"]):not([type="radio"]), select, textarea { border-color: var(--border-input); background: #fff; }
+input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--primary) 30%, transparent); border-color: var(--primary); }
+thead th { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-light); padding: 8px 6px; }
+tbody td { padding: 8px 6px; }
+tbody tr:hover { background: var(--bg-muted); }
+h2 { color: var(--text-main); }
+
+/* ---- shell ---- */
+.ik-app { display: flex; height: 100%; }
+.ik-side { width: 248px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--sidebar-bg); color: var(--sidebar-text); transition: width .15s ease; }
+.ik-side.collapsed { width: 68px; }
+.ik-brand { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 20px; border-bottom: 1px solid var(--sidebar-border); color: #fff; font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; }
+.ik-nav { flex: 1; overflow-y: auto; padding: 8px 10px 12px; }
+.ik-group { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sidebar-text-dark); padding: 16px 12px 6px; white-space: nowrap; }
+.ik-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; margin-bottom: 2px; border: 0; border-radius: 8px; background: transparent; color: var(--sidebar-text); font-size: 14px; font-weight: 500; text-align: left; white-space: nowrap; }
+.ik-item:hover { background: var(--sidebar-hover-bg); color: #fff; }
+.ik-item.active { background: var(--sidebar-active-bg); color: #fff; }
+.ik-item svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--sidebar-icon); }
+.ik-item:hover svg, .ik-item.active svg { color: #fff; }
+.ik-side.collapsed .ik-label, .ik-side.collapsed .ik-brand span { display: none; }
+.ik-side.collapsed .ik-group { height: 1px; padding: 0; margin: 10px 8px; background: var(--sidebar-border); font-size: 0; }
+.ik-side.collapsed .ik-item { justify-content: center; padding: 10px 0; }
+.ik-side.collapsed .ik-brand { justify-content: center; padding: 0; }
+.ik-side-foot { border-top: 1px solid var(--sidebar-border); padding: 8px 10px; }
+
+.ik-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ik-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 60px; padding: 0 24px; background: var(--header-bg); border-bottom: 1px solid var(--border-main); }
+.ik-top h1 { font-size: 18px; font-weight: 600; margin: 0; }
+.ik-top .sub { font-size: 12px; color: var(--text-light); }
+.ik-right { display: flex; align-items: center; gap: 12px; }
+.ik-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 500; background: var(--bg-muted); color: var(--text-secondary); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ik-pill.ok { background: var(--success-bg); color: var(--success-text); }
+.ik-pill.warn { background: var(--warn-bg); color: var(--warn-text); }
+.ik-pill.bad { background: var(--danger-bg); color: var(--danger-text); }
+.ik-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid var(--border-main); border-radius: 8px; background: #fff; color: var(--text-secondary); }
+.ik-iconbtn:hover { background: var(--bg-muted); }
+.ik-iconbtn svg, .ik-pill svg { width: 16px; height: 16px; }
+.ik-spin svg { animation: ik-spin 1s linear infinite; }
+@keyframes ik-spin { to { transform: rotate(360deg); } }
+.ik-user { display: flex; align-items: center; gap: 10px; padding-left: 12px; border-left: 1px solid var(--border-main); }
+.ik-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; font-weight: 600; }
+.ik-user b { display: block; font-size: 13px; font-weight: 600; line-height: 1.1; }
+.ik-user small { color: var(--text-light); font-size: 11px; }
+.ik-banner { padding: 8px 24px; background: var(--warn-bg); color: var(--warn-text); font-size: 13px; border-bottom: 1px solid #fedf89; }
+.ik-content { flex: 1; overflow: auto; padding: 24px; }
+
+/* ---- dashboard / cards ---- */
+.ik-grid { display: grid; gap: 16px; }
+.ik-stats { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.ik-card { background: var(--card-bg); border: 1px solid var(--border-main); border-radius: 12px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(16, 24, 40, .05); }
+.ik-card h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.ik-stat { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ik-stat .lbl { font-size: 12px; color: var(--text-light); font-weight: 500; }
+.ik-stat .val { margin-top: 6px; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.ik-stat .hint { margin-top: 2px; font-size: 12px; color: var(--text-lighter); }
+.ik-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--info-bg); color: var(--primary); flex-shrink: 0; }
+.ik-ico.green { background: var(--success-bg); color: var(--success-text); }
+.ik-ico.amber { background: var(--warn-bg); color: var(--warn-text); }
+.ik-ico.red { background: var(--danger-bg); color: var(--danger-text); }
+.ik-ico svg { width: 20px; height: 20px; }
+.ik-bars { display: flex; align-items: flex-end; gap: 14px; height: 180px; padding-top: 8px; }
+.ik-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; font-size: 11px; color: var(--text-light); }
+.ik-bar i { display: block; width: 100%; max-width: 44px; border-radius: 6px 6px 0 0; background: var(--primary); min-height: 3px; }
+.ik-bar.today i { background: #4f97c4; }
+.ik-qa { display: flex; flex-wrap: wrap; gap: 10px; }
+.ik-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border-input); background: #fff; font-weight: 500; font-size: 13px; color: var(--text-secondary); }
+.ik-btn:hover { background: var(--bg-muted); }
+.ik-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.ik-btn.primary:hover { background: var(--primary-hover); }
+.ik-btn svg { width: 16px; height: 16px; }
+.ik-table { width: 100%; font-size: 13px; border-collapse: collapse; }
+.ik-table th { text-align: left; border-bottom: 1px solid var(--border-main); }
+.ik-table td { border-top: 1px solid var(--border-main); }
+.ik-table .r { text-align: right; }
+.ik-search { width: 280px; padding: 8px 12px; border: 1px solid var(--border-input); border-radius: 8px; }
+.ik-empty { padding: 32px; text-align: center; color: var(--text-light); font-size: 13px; }
+.ik-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.ik-badge.ok { background: var(--success-bg); color: var(--success-text); }
+.ik-badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+.ik-badge.bad { background: var(--danger-bg); color: var(--danger-text); }
+
+/* ---- login ---- */
+.ik-login { height: 100%; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #0a3868 0%, #1170ac 100%); }
+.ik-login-card { width: 400px; background: #fff; border-radius: 16px; padding: 32px; box-shadow: 0 24px 48px rgba(0, 0, 0, .25); }
+.ik-login-logo { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px; background: var(--sidebar-bg); margin: 0 auto 14px; }
+.ik-sep { display: flex; align-items: center; gap: 10px; color: var(--text-lighter); font-size: 12px; }
+.ik-sep::before, .ik-sep::after { content: ""; flex: 1; height: 1px; background: var(--border-main); }
+
+.ik-modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(16, 24, 40, .55); }
+.ik-modal-card { width: 420px; background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 24px 48px rgba(0, 0, 0, .25); }

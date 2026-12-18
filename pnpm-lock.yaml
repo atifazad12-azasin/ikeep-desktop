@@ -140,8 +140,17 @@ importers:
         specifier: 7.3.2
         version: 7.3.2(jiti@2.7.0)(lightningcss@1.30.2)
 
+  apps/ikeep-local:
+    devDependencies:
+      '@tauri-apps/cli':
+        specifier: ^2.0.0
+        version: 2.13.1
+
   packages/core:
     dependencies:
+      '@fontsource-variable/inter':
+        specifier: ^5.2.5
+        version: 5.3.2
       '@tauri-apps/api':
         specifier: ^2.0.0
         version: 2.13.0
@@ -154,6 +163,9 @@ importers:
       '@tauri-apps/plugin-updater':
         specifier: ^2.0.0
         version: 2.14.1
+      lucide-react:
+        specifier: ^1.27.0
+        version: 1.94.0(@types/react@19.2.7)(react@19.2.6)
       react:
         specifier: 19.2.6
         version: 19.2.6
@@ -170,6 +182,9 @@ importers:
       '@ikeep/core':
         specifier: workspace:*
         version: link:../core
+      lucide-react:
+        specifier: ^1.27.0
+        version: 1.94.0(@types/react@19.2.7)(react@19.2.6)
       react:
         specifier: 19.2.6
         version: 19.2.6
@@ -186,6 +201,9 @@ importers:
       '@ikeep/core':
         specifier: workspace:*
         version: link:../core
+      lucide-react:
+        specifier: ^1.27.0
+        version: 1.94.0(@types/react@19.2.7)(react@19.2.6)
       react:
         specifier: 19.2.6
         version: 19.2.6
@@ -437,6 +455,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/inter@5.3.2':
+    resolution: {integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -948,6 +969,15 @@ packages:
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
+  lucide-react@1.94.0:
+    resolution: {integrity: sha512-24k8ZpNKUwjFWDVjNwywaE6Do7tWZNidqAk2oRWxvRd8u6xVOnmrcqUHpnwAJey76Kv3HHGZb0F/doLvuunJSQ==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
 
@@ -1259,6 +1289,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.27.7':
     optional: true
+
+  '@fontsource-variable/inter@5.3.2': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -1662,6 +1694,12 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
+
+  lucide-react@1.94.0(@types/react@19.2.7)(react@19.2.6):
+    dependencies:
+      react: 19.2.6
+    optionalDependencies:
+      '@types/react': 19.2.7
 
   magic-string@0.30.21:
     dependencies:

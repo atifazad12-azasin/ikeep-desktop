@@ -71,8 +71,67 @@ export async function login(email: string, password: string, online: boolean): P
     [key],
   );
   if (!rows.length) throw new Error("Offline hain — pehle ek baar online login zaroori hai");
+  if (!rows[0].pw_hash) throw new Error("Is account ka offline password set nahi hai — ek baar online ho kar login karein aur offline password set karein");
   if (!(await checkHash(password, rows[0].pw_hash))) throw new Error("Email ya password ghalat hai");
   return { token: null, user: JSON.parse(rows[0].user_json), offline: true };
+}
+
+export async function googleEnabledClientId(): Promise<string | null> {
+  try {
+    const r = await fetch(`${API_BASE}/auth/signup-config`);
+    const d = await r.json();
+    return d.googleEnabled && d.googleClientId ? String(d.googleClientId) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Google login: system browser -> id_token -> backend POST /auth/google (online only).
+export async function loginWithGoogle(): Promise<Session> {
+  const clientId = await googleEnabledClientId();
+  if (!clientId) throw new Error("Server par Google login enabled nahi hai");
+  const credential = await invoke<string>("google_id_token", { clientId });
+  const res = await fetch(`${API_BASE}/auth/google`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ credential }),
+  });
+  if (!res.ok) {
+    let msg = `Server error ${res.status}`;
+    try { msg = (await res.json()).message ?? msg; } catch {}
+    throw new Error(Array.isArray(msg) ? msg.join(", ") : msg);
+  }
+  const data = await res.json();
+  const token: string = data.access_token ?? data.accessToken ?? data.token;
+  const user: SessionUser = data.user ?? {};
+  const email = String((user as any).email ?? "").toLowerCase();
+  const db = await getDb();
+  const now = new Date().toISOString();
+  // pw_hash "" => Google-only user: offline password login iske liye nahi chalega
+  await db.execute(
+    `INSERT INTO user_cache (email,user_json,pw_hash,updated_at) VALUES ($1,$2,$3,$4)
+     ON CONFLICT(email) DO UPDATE SET user_json=$2, updated_at=$4`,
+    [email, JSON.stringify(user), "", now],
+  );
+  await db.execute(
+    `INSERT INTO session (id,token,user_json,updated_at) VALUES (1,$1,$2,$3)
+     ON CONFLICT(id) DO UPDATE SET token=$1, user_json=$2, updated_at=$3`,
+    [null, JSON.stringify(user), now],
+  );
+  await invoke("secret_set", { name: TOKEN_KEY, value: token });
+  return { token, user, offline: false };
+}
+
+// Offline password: sirf is computer par (PBKDF2 hash), server ko kabhi nahi jata. Google-only users ke liye zaroori.
+export async function hasOfflinePassword(email: string): Promise<boolean> {
+  const db = await getDb();
+  const r = await db.select<{ pw_hash: string }[]>(`SELECT pw_hash FROM user_cache WHERE email=$1`, [email.trim().toLowerCase()]);
+  return !!r.length && !!r[0].pw_hash;
+}
+export async function setOfflinePassword(email: string, password: string): Promise<void> {
+  const db = await getDb();
+  const n = await db.execute(`UPDATE user_cache SET pw_hash=$2, updated_at=$3 WHERE email=$1`, [email.trim().toLowerCase(), await makeHash(password), new Date().toISOString()]);
+  if (!n) throw new Error("User local cache mein nahi mila — dobara login karein");
 }
 
 export async function restoreSession(): Promise<Session | null> {

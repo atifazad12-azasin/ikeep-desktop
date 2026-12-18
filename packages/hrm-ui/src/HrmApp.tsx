@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { CalendarCheck, CalendarOff, Users } from "lucide-react";
+import type { NavItem } from "@ikeep/core";
 import { importPunches, listRecords, markAttendance, pullZkPunches, requestLeave, saveEmployee } from "@ikeep/core";
 
 const day = (v: unknown) => String(v ?? "").slice(0, 10);
@@ -159,13 +161,21 @@ function Leave({ d, load }: { d: Record<string, any[]>; load: () => void }) {
   );
 }
 
-export default function HrmApp({ tick, onChanged }: { tick: unknown; onChanged?: () => void }) {
-  const [tab, setTab] = useState<"employees" | "attendance" | "leave">("attendance");
+export const HRM_NAV: NavItem[] = [
+  { id: "hrm:employees", label: "Employees", icon: Users, group: "HRM" },
+  { id: "hrm:attendance", label: "Attendance", icon: CalendarCheck, group: "HRM" },
+  { id: "hrm:leave", label: "Leave", icon: CalendarOff, group: "HRM" },
+];
+
+// `page` ("hrm:attendance" ...) comes from the sidebar; without it the old inner tabs are shown.
+export default function HrmApp({ tick, onChanged, page }: { tick: unknown; onChanged?: () => void; page?: string }) {
+  const [tabState, setTab] = useState<"employees" | "attendance" | "leave">("attendance");
+  const tab = (page ? page.replace("hrm:", "") : tabState) as "employees" | "attendance" | "leave";
   const { d, load } = useData(tick);
   const reload = () => { load(); onChanged?.(); };
   return (
     <div className="space-y-4">
-      <nav className="flex gap-4 border-b pb-2">
+      <nav className={`flex gap-4 border-b pb-2 ${page ? "hidden" : ""}`}>
         {(["employees", "attendance", "leave"] as const).map((t) => (
           <button key={t} className={tab === t ? "font-semibold capitalize" : "capitalize text-slate-500"} onClick={() => setTab(t)}>{t}</button>
         ))}

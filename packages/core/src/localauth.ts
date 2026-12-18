@@ -7,7 +7,7 @@ export const LOCAL_ROLES: LocalRole[] = ["admin", "cashier", "hr"];
 export interface LocalUser { id: string; username: string; name: string; role: LocalRole; active: number; created_at: string }
 
 // which top-level tabs each role may open (tab ids of ErpApp; "hrm" = HRM tab)
-const ACCESS: Record<LocalRole, string[] | "all"> = { admin: "all", cashier: ["sales", "receipts", "home"], hr: ["hrm", "home"] };
+const ACCESS: Record<LocalRole, string[] | "all"> = { admin: "all", cashier: ["dashboard", "sales", "receipts", "home"], hr: ["hrm", "home"] };
 
 export function canAccess(s: Session | null, tab: string): boolean {
   const u = s?.user as any;

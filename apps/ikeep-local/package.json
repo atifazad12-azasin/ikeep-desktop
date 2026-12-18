@@ -1,0 +1,13 @@
+{
+  "name": "ikeep-local",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "prepare:runtime": "node scripts/prepare-runtime.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}
