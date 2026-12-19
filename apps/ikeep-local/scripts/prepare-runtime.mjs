@@ -64,6 +64,14 @@ if (want("frontend")) {
   rm(DIST);
   cp(path.join(FE, "dist"), DIST);
   fs.copyFileSync(path.join(appDir, "launcher", "launcher.html"), path.join(DIST, "launcher.html"));
+  // Offline fonts: drop Google Fonts links, use bundled files (launcher/fonts + launcher/fonts.css)
+  cp(path.join(appDir, "launcher", "fonts"), path.join(DIST, "fonts"));
+  fs.copyFileSync(path.join(appDir, "launcher", "fonts.css"), path.join(DIST, "fonts.css"));
+  const ix = path.join(DIST, "index.html");
+  const html = fs.readFileSync(ix, "utf8")
+    .replace(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>\s*/g, "")
+    .replace("</title>", '</title>\n    <link rel="stylesheet" href="/fonts.css" />');
+  fs.writeFileSync(ix, html);
 }
 
 if (want("backend")) {

@@ -6,23 +6,62 @@
   var el = function (t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
   var busy = false;
 
+  // Professional confirm dialog (replaces the browser's "tauri.localhost says" box).
+  function askConfirm(title, text, okLabel, danger) {
+    return new Promise(function (resolve) {
+      var ov = el('div', 'position:fixed;inset:0;z-index:2147483002;background:rgba(16,24,40,.55);display:flex;align-items:center;justify-content:center;font:14px system-ui,sans-serif;color:#101828');
+      var box = el('div', 'width:440px;max-width:92vw;background:#fff;border-radius:14px;padding:22px;box-shadow:0 24px 48px rgba(0,0,0,.3)');
+      var head = el('div', 'display:flex;align-items:center;gap:12px;margin-bottom:10px');
+      head.appendChild(el('div', 'width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;flex:none;background:' + (danger ? '#fef3f2' : '#eff8ff') + ';color:' + (danger ? '#b42318' : '#1170ac'), danger ? '!' : '?'));
+      head.appendChild(el('h3', 'margin:0;font-size:17px', title));
+      box.appendChild(head);
+      box.appendChild(el('p', 'margin:0 0 18px;color:#475467;line-height:1.5;white-space:pre-line', text));
+      var row = el('div', 'display:flex;justify-content:flex-end;gap:8px');
+      var no = el('button', 'padding:9px 16px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer;font:inherit', 'Cancel');
+      var ok = el('button', 'padding:9px 16px;border:0;border-radius:8px;color:#fff;font:inherit;font-weight:600;cursor:pointer;background:' + (danger ? '#d92d20' : '#1170ac'), okLabel || 'Continue');
+      function key(e) { if (e.key === 'Escape') done(false); else if (e.key === 'Enter') done(true); }
+      function done(v) { document.removeEventListener('keydown', key, true); ov.remove(); resolve(v); }
+      no.onclick = function () { done(false); };
+      ok.onclick = function () { done(true); };
+      document.addEventListener('keydown', key, true);
+      row.appendChild(no); row.appendChild(ok); box.appendChild(row); ov.appendChild(box); document.body.appendChild(ov); ok.focus();
+    });
+  }
+
   function mount() {
     if (/launcher\.html$/.test(location.pathname)) return;
-    var btn = el('button', 'position:fixed;right:14px;bottom:14px;z-index:2147483000;padding:7px 12px;border:0;border-radius:999px;background:#0a3868;color:#fff;font:600 12px system-ui,sans-serif;opacity:.85;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)', 'Backup');
-    btn.onmouseenter = function () { btn.style.opacity = 1; };
-    btn.onmouseleave = function () { btn.style.opacity = .85; };
-    btn.onclick = openPanel;
-    document.body.appendChild(btn);
-    var sb = el('button', 'position:fixed;right:14px;bottom:50px;z-index:2147483000;padding:7px 12px;border:0;border-radius:999px;background:#0a3868;color:#fff;font:600 12px system-ui,sans-serif;opacity:.85;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)', 'Cloud Sync');
-    sb.onmouseenter = function () { sb.style.opacity = 1; };
-    sb.onmouseleave = function () { sb.style.opacity = .85; };
-    sb.onclick = openSync;
-    document.body.appendChild(sb);
+    // One slim tab on the right edge (mid-height) so it never sits on top of page buttons like "Save Invoice".
+    var tab = el('button', 'position:fixed;right:0;top:55%;z-index:2147483000;width:22px;padding:14px 0;border:0;border-radius:8px 0 0 8px;background:#0a3868;color:#fff;font:600 11px system-ui,sans-serif;letter-spacing:.08em;writing-mode:vertical-rl;opacity:.55;cursor:pointer;box-shadow:-2px 2px 8px rgba(0,0,0,.25);transition:opacity .15s,width .15s', 'DESKTOP');
+    tab.title = 'Backup / Cloud Sync';
+    tab.onmouseenter = function () { tab.style.opacity = 1; tab.style.width = '28px'; };
+    tab.onmouseleave = function () { tab.style.opacity = .55; tab.style.width = '22px'; };
+    var menu = null;
+    function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+    tab.onclick = function (e) {
+      e.stopPropagation();
+      if (menu) { closeMenu(); return; }
+      menu = el('div', 'position:fixed;right:34px;top:55%;z-index:2147483000;min-width:200px;background:#fff;border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(16,24,40,.25);font:13px system-ui,sans-serif;border:1px solid #eaecf0');
+      [['Cloud Sync', 'Sync data with the website', openSync], ['Backup / Restore', 'Create or restore data backups', openPanel]].forEach(function (it) {
+        var b = el('button', 'display:block;width:100%;text-align:left;padding:9px 12px;border:0;background:none;border-radius:8px;cursor:pointer;font:inherit;color:#101828');
+        b.appendChild(el('div', 'font-weight:600', it[0])); b.appendChild(el('div', 'font-size:11px;color:#667085;margin-top:1px', it[1]));
+        b.onmouseenter = function () { b.style.background = '#f2f4f7'; }; b.onmouseleave = function () { b.style.background = 'none'; };
+        b.onclick = function () { closeMenu(); it[2](); };
+        menu.appendChild(b);
+      });
+      document.body.appendChild(menu);
+    };
+    document.addEventListener('click', function (e) { if (menu && !menu.contains(e.target)) closeMenu(); });
+    document.body.appendChild(tab);
+    var rs = el('button', 'position:fixed;left:14px;bottom:14px;z-index:2147483000;padding:6px 10px;border:0;border-radius:999px;background:rgba(16,24,40,.7);color:#fff;font:600 11px system-ui,sans-serif;cursor:pointer;display:none', 'Forgot password?');
+    rs.onclick = openReset;
+    document.body.appendChild(rs);
+    function tickReset() { rs.style.display = localToken() ? 'none' : ''; }
+    tickReset(); setInterval(tickReset, 1500);
     setTimeout(checkUpdate, 8000);
   }
 
   function fmtSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
-  var LABELS = { manual: 'Manual', auto: 'Auto (daily)', prerestore: 'Restore se pehle' };
+  var LABELS = { manual: 'Manual', auto: 'Auto (daily)', prerestore: 'Before restore' };
 
   function openPanel() {
     var ov = el('div', 'position:fixed;inset:0;z-index:2147483001;background:rgba(16,24,40,.55);display:flex;align-items:center;justify-content:center;font:14px system-ui,sans-serif;color:#101828');
@@ -32,10 +71,10 @@
     var x = el('button', 'border:0;background:none;font-size:20px;cursor:pointer;color:#667085', '\u00d7');
     x.onclick = function () { if (!busy) ov.remove(); };
     head.appendChild(x); box.appendChild(head);
-    box.appendChild(el('p', 'margin:0 0 14px;color:#667085;font-size:13px', 'Roz ek automatic backup banta hai (aakhri 7 rakhe jate hain). Restore se pehle current data ka safety backup khud ban jata hai.'));
+    box.appendChild(el('p', 'margin:0 0 14px;color:#667085;font-size:13px', 'A backup is created automatically every day (the last 7 are kept). A safety backup of the current data is also created automatically before any restore.'));
     var row = el('div', 'display:flex;gap:8px;margin-bottom:14px');
-    var mk = el('button', 'flex:1;padding:10px;border:0;border-radius:8px;background:#1170ac;color:#fff;font-weight:600;cursor:pointer', 'Abhi backup banayein');
-    var op = el('button', 'padding:10px 14px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer', 'Folder kholein');
+    var mk = el('button', 'flex:1;padding:10px;border:0;border-radius:8px;background:#1170ac;color:#fff;font-weight:600;cursor:pointer', 'Create backup now');
+    var op = el('button', 'padding:10px 14px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer', 'Open folder');
     row.appendChild(mk); row.appendChild(op); box.appendChild(row);
     var msg = el('div', 'margin-bottom:10px;font-size:13px;display:none');
     box.appendChild(msg);
@@ -48,7 +87,7 @@
     function refresh() {
       inv('backup_list').then(function (rows) {
         list.textContent = '';
-        if (!rows.length) { list.appendChild(el('div', 'color:#667085;padding:8px 0', 'Abhi koi backup nahi.')); return; }
+        if (!rows.length) { list.appendChild(el('div', 'color:#667085;padding:8px 0', 'No backups yet.')); return; }
         rows.forEach(function (b) {
           var r = el('div', 'display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid #eaecf0');
           var t = el('div');
@@ -56,18 +95,20 @@
           t.appendChild(el('div', 'font-size:12px;color:#667085', (LABELS[b.label] || b.label) + ' \u00b7 ' + fmtSize(b.size)));
           var rb = el('button', 'padding:6px 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer', 'Restore');
           rb.onclick = function () {
-            if (!window.confirm('Is backup (' + new Date(b.created * 1000).toLocaleString() + ') par wapas jayen?\n\nIs ke baad ka data hat jayega (safety backup khud ban jayega).')) return;
-            lock(true, 'Restore ho raha hai, band na karein...');
-            inv('backup_restore', { name: b.name }).then(function () { busy = false; location.replace('/'); })
-              .catch(function (e) { lock(false); say(String(e), true); refresh(); });
+            askConfirm('Restore backup?', 'Restore the backup from (' + new Date(b.created * 1000).toLocaleString() + ')?\n\nAny data added after this backup will be lost. A safety backup is created automatically before the restore.', 'Restore', true).then(function (yes) {
+              if (!yes) return;
+              lock(true, 'Restoring, please do not close the app...');
+              inv('backup_restore', { name: b.name }).then(function () { busy = false; location.replace('/'); })
+                .catch(function (e) { lock(false); say(String(e), true); refresh(); });
+            });
           };
           r.appendChild(t); r.appendChild(rb); list.appendChild(r);
         });
       }).catch(function (e) { say(String(e), true); });
     }
     mk.onclick = function () {
-      lock(true, 'Backup ban raha hai...');
-      inv('backup_create').then(function () { lock(false); say('Backup ban gaya.'); refresh(); })
+      lock(true, 'Creating backup...');
+      inv('backup_create').then(function () { lock(false); say('Backup created.'); refresh(); })
         .catch(function (e) { lock(false); say(String(e), true); });
     };
     op.onclick = function () { inv('backup_open_folder').catch(function (e) { say(String(e), true); }); };
@@ -75,8 +116,38 @@
   }
 
 
+  // ---------------- Local password reset (only while logged out) ----------------
+  function openReset() {
+    var ov = el('div', 'position:fixed;inset:0;z-index:2147483001;background:rgba(16,24,40,.55);display:flex;align-items:center;justify-content:center;font:14px system-ui,sans-serif;color:#101828');
+    var box = el('div', 'width:420px;max-width:92vw;background:#fff;border-radius:14px;padding:22px;box-shadow:0 24px 48px rgba(0,0,0,.3)');
+    var head = el('div', 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px');
+    head.appendChild(el('h3', 'margin:0;font-size:17px', 'Password reset'));
+    var x = el('button', 'border:0;background:none;font-size:20px;cursor:pointer;color:#667085', '\u00d7');
+    x.onclick = function () { ov.remove(); };
+    head.appendChild(x); box.appendChild(head);
+    box.appendChild(el('p', 'margin:0 0 6px;color:#667085;font-size:13px', 'Set a new password for the local account on this computer. This does not change your cloud (website) password.'));
+    var inp = 'width:100%;box-sizing:border-box;padding:9px 10px;margin-top:8px;border:1px solid #d0d5dd;border-radius:8px;font:inherit';
+    var em = el('input', inp); em.type = 'email'; em.placeholder = 'Email of the account';
+    var p1 = el('input', inp); p1.type = 'password'; p1.placeholder = 'New password (at least 8 characters)';
+    var p2 = el('input', inp); p2.type = 'password'; p2.placeholder = 'Repeat new password';
+    var go = el('button', 'width:100%;margin-top:12px;padding:10px;border:0;border-radius:8px;background:#1170ac;color:#fff;font-weight:600;cursor:pointer', 'Change password');
+    var msg = el('div', 'margin-top:10px;font-size:13px;white-space:pre-wrap;display:none');
+    function say(t, bad) { msg.style.display = 'block'; msg.style.color = bad ? '#b42318' : '#067647'; msg.textContent = t; }
+    go.onclick = function () {
+      if (!em.value.trim()) return say('Enter the email.', true);
+      if (p1.value.length < 8) return say('The password must be at least 8 characters.', true);
+      if (p1.value !== p2.value) return say('The two passwords do not match.', true);
+      go.disabled = true; say('Working...');
+      inv('admin_reset_password', { email: em.value, password: p1.value })
+        .then(function (r) { go.disabled = false; say('Password changed (' + r + '). Please sign in with the new password.'); p1.value = ''; p2.value = ''; })
+        .catch(function (e) { go.disabled = false; say(String(e), true); });
+    };
+    [em, p1, p2, go, msg].forEach(function (n) { box.appendChild(n); });
+    ov.appendChild(box); document.body.appendChild(ov); em.focus();
+  }
+
   // ---------------- Cloud sync (master data) ----------------
-  var ORDER = ['categories', 'units', 'warehouses', 'customers', 'suppliers', 'products', 'employees'];
+  var ORDER = ['categories', 'units', 'warehouses', 'customers', 'suppliers', 'products', 'employees', 'purchase_docs', 'sales_docs', 'receipts', 'supplier_payments'];
   var JWT = /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/;
 
   function localToken() {
@@ -109,7 +180,7 @@
   // dir: 'down' = cloud -> local, 'up' = local -> cloud. Pull changes from the source, push them to the destination.
   async function runSync(dir, say) {
     var base = (await inv('stack_info')).apiBase, tok = localToken();
-    if (!tok) throw new Error('Pehle local app mein login karein, phir sync chalayen.');
+    if (!tok) throw new Error('Sign in to the local app first, then run the sync.');
     var cloud = function (m, p, b) { return inv('cloud_request', { method: m, path: p, body: b || null }); };
     var local = function (m, p, b) { return lreq(base, tok, m, p, b); };
     var src = dir === 'down' ? cloud : local, dst = dir === 'down' ? local : cloud;
@@ -118,10 +189,10 @@
     for (var n = 0; n < ORDER.length; n++) {
       var ent = ORDER[n], key = dir + ':' + ent;
       for (;;) {
-        say('Sync ho raha hai: ' + ent + ' ...');
+        say('Syncing: ' + ent + ' ...');
         var c = {}; if (cur[key]) c[ent] = cur[key];
         var r = await src('GET', '/sync/changes?entities=' + ent + '&limit=200&cursors=' + encodeURIComponent(JSON.stringify(c)));
-        if (r.status === 401) throw new Error(dir === 'down' || r.cloud ? 'Cloud login expire ho gaya - Unlink karke dobara link karein.' : 'Local login expire - app mein dobara login karein.');
+        if (r.status === 401) throw new Error(dir === 'down' || r.cloud ? 'Cloud login expired - unlink the account and link it again.' : 'Local login expired - sign in to the app again.');
         if (r.status >= 400) throw new Error(ent + ': ' + errOf(r));
         var ch = r.body && r.body.changes && r.body.changes[ent];
         if (!ch || !ch.rows.length) break;
@@ -130,14 +201,14 @@
           return { operation_id: dir + ':' + ent + ':' + row.id + ':' + row.updatedAt, entity: ent, entity_id: row.id, op: del ? 'delete' : 'upsert', payload: del ? { reason: 'Sync' } : row, client_updated_at: row.updatedAt };
         });
         var pr = await dst('POST', '/sync/push', { deviceId: 'desktop-sync', operations: ops });
-        if (pr.status === 401) throw new Error(dir === 'down' ? 'Local login expire - app mein dobara login karein.' : 'Cloud login expire ho gaya - Unlink karke dobara link karein.');
+        if (pr.status === 401) throw new Error(dir === 'down' ? 'Local login expired - sign in to the app again.' : 'Cloud login expired - unlink the account and link it again.');
         if (pr.status >= 400) throw new Error(ent + ': ' + errOf(pr));
         var res = (pr.body && pr.body.results) || [];
         res.forEach(function (x) {
           if (x.status === 'applied') tot.applied++; else if (x.status === 'stale') tot.stale++;
           else if (x.status === 'rejected') { tot.rejected++; if (x.error && tot.errs.length < 5 && tot.errs.indexOf(ent + ': ' + x.error) < 0) tot.errs.push(ent + ': ' + x.error); }
         });
-        if (res.some(function (x) { return x.status === 'error'; })) throw new Error(ent + ': server par temporary error, dobara try karein.');
+        if (res.some(function (x) { return x.status === 'error'; })) throw new Error(ent + ': temporary server error, please try again.');
         cur[key] = ch.cursor;
         await inv('cloud_store_set', { cursors: cur, lastSync: null });
         if (!ch.hasMore) break;
@@ -166,12 +237,12 @@
       body.textContent = ''; msg.style.display = 'none';
       inv('cloud_status').then(function (s) {
         if (!s.linked) {
-          body.appendChild(el('p', 'margin:0 0 6px;color:#667085;font-size:13px', 'Apna cloud (app.ikeeperp.com) account link karein taake data local aur cloud ke darmiyan sync ho sake. Internet chahiye.'));
+          body.appendChild(el('p', 'margin:0 0 6px;color:#667085;font-size:13px', 'Link your cloud account (app.ikeeperp.com) to sync data between this computer and the cloud. An internet connection is required.'));
           var em = el('input', inpCss); em.placeholder = 'Cloud email'; em.type = 'email';
           var pw = el('input', inpCss); pw.placeholder = 'Cloud password'; pw.type = 'password';
-          var go = el('button', 'width:100%;margin-top:12px;padding:10px;border:0;border-radius:8px;background:#1170ac;color:#fff;font-weight:600;cursor:pointer', 'Account link karein');
+          var go = el('button', 'width:100%;margin-top:12px;padding:10px;border:0;border-radius:8px;background:#1170ac;color:#fff;font-weight:600;cursor:pointer', 'Link account');
           go.onclick = function () {
-            busy = true; go.disabled = true; say('Login ho raha hai...');
+            busy = true; go.disabled = true; say('Signing in...');
             inv('cloud_login', { email: em.value, password: pw.value }).then(function () { busy = false; render(); })
               .catch(function (e) { busy = false; go.disabled = false; say(String(e), true); });
           };
@@ -180,26 +251,29 @@
           return;
         }
         body.appendChild(el('p', 'margin:0;font-size:13px', 'Linked: ' + (s.name ? s.name + ' \u00b7 ' : '') + s.email));
-        body.appendChild(el('p', 'margin:2px 0 4px;color:#667085;font-size:12px', 'Aakhri sync: ' + (s.lastSync ? new Date(s.lastSync).toLocaleString() : 'abhi tak nahi')));
-        body.appendChild(el('p', 'margin:6px 0 0;color:#667085;font-size:12px', 'Sync hone wala data: categories, units, warehouses, customers, suppliers, products, employees. Sales/purchase/receipt documents abhi sync nahi hote. Dono taraf se change ho to naya (latest) wala jeet-ta hai.'));
-        function dirBtn(title, sub, dir, confirmText) {
+        body.appendChild(el('p', 'margin:2px 0 4px;color:#667085;font-size:12px', 'Last sync: ' + (s.lastSync ? new Date(s.lastSync).toLocaleString() : 'never')));
+        body.appendChild(el('p', 'margin:6px 0 0;color:#667085;font-size:12px', 'Synced data: categories, units, warehouses, customers, suppliers, products, employees, plus approved purchase and sales documents, receipts and supplier payments (not cheque payments). The other side gives each document its own new number (the original number is kept in Custom Reference). Voided or later-edited documents are not synced. Only Approved documents are synced: approve any \"Pending Approval\" documents first, then run the sync. If a master record changes on both sides, the latest change wins.'));
+        function dirBtn(title, sub, dir, confirmText, pre) {
           var b = el('button', btnCss); b.appendChild(el('div', 'font-weight:600', title)); b.appendChild(el('div', 'font-size:12px;color:#667085;margin-top:2px', sub));
-          b.onclick = function () {
-            if (!window.confirm(confirmText)) return;
-            busy = true; b.disabled = true; say('Shuru ho raha hai...');
-            runSync(dir, say).then(function (t) {
+          var go = function () {
+            busy = true; b.disabled = true; say('Starting...');
+            Promise.resolve(pre ? pre() : null).then(function () { return runSync(dir, say); }).then(function (t) {
               busy = false; b.disabled = false;
-              say('Sync mukammal.\nLag gaye: ' + t.applied + ' \u00b7 purane (skip): ' + t.stale + ' \u00b7 reject: ' + t.rejected + (t.errs.length ? '\n' + t.errs.join('\n') : '') + (dir === 'down' ? '\n\nNaya data dekhne ke liye page refresh karein (F5).' : ''), t.rejected > 0);
+              say('Sync complete.\nApplied: ' + t.applied + ' \u00b7 skipped (older): ' + t.stale + ' \u00b7 reject: ' + t.rejected + (t.errs.length ? '\n' + t.errs.join('\n') : '') + (dir === 'down' ? '\n\nPress F5 to refresh the page and see the new data.' : ''), t.rejected > 0);
               render2(); 
             }).catch(function (e) { busy = false; b.disabled = false; say(String(e && e.message || e), true); });
           };
+          b.onclick = function () { askConfirm(title, confirmText, 'Start').then(function (yes) { if (yes) go(); }); };
           body.appendChild(b);
         }
-        function render2() { /* keep the result message; just refresh the "last sync" line */ }
-        dirBtn('Cloud \u2192 Local (download)', 'Cloud ka data is computer par laayein', 'down', 'Cloud ka data is computer par aayega (naye/badle hue records). Jaari rakhein?');
-        dirBtn('Local \u2192 Cloud (upload)', 'Is computer ka data cloud par bhejein', 'up', 'Is computer ka data cloud account mein jayega. Jaari rakhein?');
-        var un = el('button', 'margin-top:14px;border:0;background:none;color:#b42318;cursor:pointer;font:inherit;padding:0', 'Account unlink karein');
-        un.onclick = function () { if (busy) return; if (window.confirm('Cloud account unlink karein? Sync ki history bhi saaf ho jayegi.')) inv('cloud_logout').then(render); };
+        function render2() { /* keep the result message */ }
+        dirBtn('Cloud \u2192 Local (download)', 'Bring the cloud data to this computer', 'down', 'New and changed records from the cloud will be added to this computer. Continue?');
+        dirBtn('Local \u2192 Cloud (upload)', 'Send this computer\'s data to the cloud', 'up', 'This computer\'s data will be sent to your cloud account. Continue?');
+        dirBtn('Migrate to Cloud (full upload, first time)', 'Re-send all data from this computer (including documents) from scratch', 'up',
+          'All data from this computer (customers, suppliers, products and so on) will be sent to your cloud account. Approved documents (purchases, sales, receipts, payments) are included; a sale may be rejected if the cloud does not have enough stock. Continue?',
+          function () { return inv('cloud_store_get').then(function (st) { var c = st.cursors || {}; Object.keys(c).forEach(function (k) { if (k.indexOf('up:') === 0) delete c[k]; }); return inv('cloud_store_set', { cursors: c, lastSync: null }); }); });
+        var un = el('button', 'margin-top:14px;border:0;background:none;color:#b42318;cursor:pointer;font:inherit;padding:0', 'Unlink account');
+        un.onclick = function () { if (busy) return; askConfirm('Unlink account?', 'The cloud account will be unlinked and the sync history will be cleared.', 'Unlink', true).then(function (yes) { if (yes) inv('cloud_logout').then(render); }); };
         body.appendChild(un);
       }).catch(function (e) { say(String(e), true); });
     }
@@ -211,11 +285,14 @@
   function checkUpdate() {
     inv('update_check').then(function (u) {
       if (!u || !u.available) return;
-      var b = el('button', 'position:fixed;right:14px;bottom:86px;z-index:2147483000;padding:8px 14px;border:0;border-radius:999px;background:#067647;color:#fff;font:600 12px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)', 'Naya update ' + u.version + ' - install karein');
+      var b = el('button', 'position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:2147483000;padding:8px 14px;border:0;border-radius:999px;background:#067647;color:#fff;font:600 12px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)', 'Update ' + u.version + ' available - click to install');
       b.onclick = function () {
-        if (busy || !window.confirm('Version ' + u.version + ' install karein?\n\nPehle data ka backup banega, phir app band hokar update hogi aur khud dobara khulegi.')) return;
-        busy = true; b.disabled = true; b.textContent = 'Update ho raha hai, band na karein...';
-        inv('update_install').catch(function (e) { busy = false; b.disabled = false; b.textContent = 'Update fail: ' + e; });
+        if (busy) return;
+        askConfirm('New version ' + u.version, 'A backup of your data is created first, then the app closes, updates and reopens by itself.', 'Install').then(function (yes) {
+          if (!yes) return;
+          busy = true; b.disabled = true; b.textContent = 'Updating, please do not close the app...';
+          inv('update_install').catch(function (e) { busy = false; b.disabled = false; b.textContent = 'Update fail: ' + e; });
+        });
       };
       document.body.appendChild(b);
     }).catch(function () { /* offline / no feed */ });

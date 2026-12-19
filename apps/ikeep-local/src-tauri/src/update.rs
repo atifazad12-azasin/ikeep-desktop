@@ -21,19 +21,19 @@ pub async fn update_check(app: AppHandle) -> Result<Value, String> {
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
     if cfg!(debug_assertions) {
-        return Err("Update sirf release build mein chalta hai".into());
+        return Err("Updates only work in a release build".into());
     }
     let up = app.updater().map_err(|e| e.to_string())?;
-    let u = up.check().await.map_err(|e| e.to_string())?.ok_or("Koi naya update nahi hai")?;
-    crate::backup::backup_create(app.clone()).await.map_err(|e| format!("Update se pehle backup nahi ban saka: {e}"))?;
-    let bytes = u.download(|_, _| {}, || {}).await.map_err(|e| format!("Download fail: {e}"))?;
+    let u = up.check().await.map_err(|e| e.to_string())?.ok_or("No new update available")?;
+    crate::backup::backup_create(app.clone()).await.map_err(|e| format!("Could not create a backup before the update: {e}"))?;
+    let bytes = u.download(|_, _| {}, || {}).await.map_err(|e| format!("Download failed: {e}"))?;
     stack::stop(&app);
     if let Err(e) = u.install(bytes) {
         let ctx = app.state::<Stack>().ctx.lock().unwrap().clone();
         if let Some(c) = ctx {
             let _ = stack::bring_up(&app, &c);
         }
-        return Err(format!("Install fail (app dobara kholein): {e}"));
+        return Err(format!("Install failed (please reopen the app): {e}"));
     }
     Ok(())
 }

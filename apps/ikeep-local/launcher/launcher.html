@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>iKeep ERP</title>
+<link rel="stylesheet" href="/fonts.css" />
 <style>
   *{box-sizing:border-box}
   html,body{height:100%;margin:0;font-family:"Inter",system-ui,"Segoe UI",sans-serif;font-size:14px;color:#101828}
@@ -28,25 +29,25 @@
   <h1>iKeep ERP</h1>
 
   <div id="loading">
-    <p class="sub" id="msg">Shuru ho raha hai...</p>
+    <p class="sub" id="msg">Starting...</p>
     <div class="spin"></div>
   </div>
 
   <div id="fail" class="hide">
-    <p class="sub">App start nahi ho saki</p>
+    <p class="sub">The app could not start</p>
     <div class="err" id="failmsg"></div>
-    <button onclick="location.reload()">Dobara koshish karein</button>
+    <button onclick="location.reload()">Try again</button>
   </div>
 
   <form id="setup" class="hide">
-    <p class="sub">Pehli baar setup — apni company ka admin account banayein.<br />15 din ka free trial shuru hoga.</p>
+    <p class="sub">First-time setup — create the admin account for your company.<br />A 15-day free trial will start.</p>
     <label>Company name</label><input id="companyName" required minlength="2" />
     <div class="row">
       <div><label>Your name</label><input id="name" required minlength="2" /></div>
       <div><label>Phone (optional)</label><input id="phone" /></div>
     </div>
-    <label>Email (login ke liye)</label><input id="email" type="email" required />
-    <label>Password (kam az kam 8 characters)</label><input id="password" type="password" required minlength="8" />
+    <label>Email (used to sign in)</label><input id="email" type="email" required />
+    <label>Password (at least 8 characters)</label><input id="password" type="password" required minlength="8" />
     <div class="err hide" id="seterr"></div>
     <button id="setbtn">Create account</button>
   </form>
@@ -70,7 +71,7 @@
     try {
       const st = await (await fetch(API + "/local/status")).json();
       if (st.setupRequired) return showSetup();
-    } catch (e) { return showFail("Server se baat nahi ho saki: " + e); }
+    } catch (e) { return showFail("Could not reach the server: " + e); }
     location.replace("/");
   }
 

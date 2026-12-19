@@ -27,7 +27,7 @@ fn now() -> u64 {
 }
 
 fn ctx(app: &AppHandle) -> Result<Ctx, String> {
-    app.state::<Stack>().ctx.lock().unwrap().clone().ok_or_else(|| "App abhi tayyar nahi hai".to_string())
+    app.state::<Stack>().ctx.lock().unwrap().clone().ok_or_else(|| "The app is not ready yet".to_string())
 }
 
 fn backups_dir(c: &Ctx) -> PathBuf {
@@ -64,11 +64,11 @@ fn pg(c: &Ctx, exe: &str) -> Command {
 }
 
 fn run(mut cmd: Command, what: &str) -> Result<(), String> {
-    let out = cmd.output().map_err(|e| format!("{what} chal nahi saka: {e}"))?;
+    let out = cmd.output().map_err(|e| format!("could not run {what}: {e}"))?;
     if out.status.success() {
         Ok(())
     } else {
-        Err(format!("{what} fail: {}", String::from_utf8_lossy(&out.stderr).trim()))
+        Err(format!("{what} failed: {}", String::from_utf8_lossy(&out.stderr).trim()))
     }
 }
 
@@ -107,7 +107,7 @@ fn create(c: &Ctx, label: &str) -> Result<BackupInfo, String> {
     }
     fs::rename(&tmp, &fin).map_err(|e| e.to_string())?;
     prune(c);
-    info(&fin).ok_or_else(|| "backup ban gaya lekin parha nahi ja saka".to_string())
+    info(&fin).ok_or_else(|| "backup was created but could not be read".to_string())
 }
 
 /// Daily automatic backup (called in the background after startup).
@@ -124,13 +124,13 @@ fn restore_blocking(app: &AppHandle, name: &str) -> Result<(), String> {
     let _g = LOCK.lock().unwrap();
     let c = ctx(app)?;
     if !valid_name(name) {
-        return Err("Galat backup name".into());
+        return Err("Invalid backup name".into());
     }
     let dir = backups_dir(&c).join(name);
     if !dir.join("db.dump").exists() {
-        return Err("Backup nahi mila".into());
+        return Err("Backup not found".into());
     }
-    create(&c, "prerestore").map_err(|e| format!("Restore se pehle safety backup nahi ban saka: {e}"))?;
+    create(&c, "prerestore").map_err(|e| format!("Could not create the safety backup before restore: {e}"))?;
     stack::kill_backend(app);
 
     // restore into a scratch database first; the live one is replaced only if this succeeds
@@ -162,7 +162,7 @@ fn restore_blocking(app: &AppHandle, name: &str) -> Result<(), String> {
         let _ = run(x, "dropdb");
         let _ = stack::bring_up(app, &c);
         stack::mark_ready(app);
-        return Err(format!("Restore nahi hua (aap ka purana data mehfooz hai): {e}"));
+        return Err(format!("Restore failed (your previous data is safe): {e}"));
     }
 
     // uploads

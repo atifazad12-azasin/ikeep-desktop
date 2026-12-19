@@ -1,4 +1,5 @@
 // iKeep desktop (standalone): runs PostgreSQL + the NestJS backend locally and shows the web app on top.
+mod admin;
 mod backup;
 mod cloud;
 mod stack;
@@ -29,6 +30,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             stack_status,
             stack_info,
+            admin::admin_reset_password,
             backup::backup_create,
             backup::backup_list,
             backup::backup_restore,

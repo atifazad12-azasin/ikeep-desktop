@@ -3,7 +3,7 @@
     "targets": ["nsis"],
     "windows": {
       "webviewInstallMode": { "type": "embedBootstrapper" },
-      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false, "languages": ["English"] }
+      "nsis": { "installMode": "currentUser", "displayLanguageSelector": false, "languages": ["English"], "compression": "zlib" }
     }
   }
 }

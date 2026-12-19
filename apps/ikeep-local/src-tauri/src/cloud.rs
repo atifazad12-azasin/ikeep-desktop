@@ -65,13 +65,13 @@ pub async fn cloud_login(app: AppHandle, email: String, password: String) -> Res
             .post(format!("{LICENSE_API_URL}/auth/login"))
             .json(&json!({ "email": email, "password": password }))
             .send()
-            .map_err(|e| format!("Cloud tak nahi pahunch saka (internet check karein): {e}"))?;
+            .map_err(|e| format!("Could not reach the cloud (check your internet connection): {e}"))?;
         let ok = res.status().is_success();
         let body: Value = res.json().unwrap_or(Value::Null);
         if !ok {
             return Err(msg(&body, "Cloud login fail"));
         }
-        let token = body.get("accessToken").and_then(|t| t.as_str()).ok_or("Cloud ne token nahi diya (2-step login ho to abhi supported nahi)")?.to_string();
+        let token = body.get("accessToken").and_then(|t| t.as_str()).ok_or("The cloud did not return a token (2-step login is not supported yet)")?.to_string();
         let mut s = load(&app);
         if s.email.as_deref() != Some(email.as_str()) {
             s.cursors = Map::new(); // different account -> start sync from scratch
@@ -98,17 +98,17 @@ pub async fn cloud_logout(app: AppHandle) -> Result<(), String> {
 pub async fn cloud_request(app: AppHandle, method: String, path: String, body: Option<Value>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if !path.starts_with("/sync/") {
-            return Err("Sirf /sync/ paths allowed hain".to_string());
+            return Err("Only /sync/ paths are allowed".to_string());
         }
-        let token = load(&app).token.ok_or("Cloud account link nahi hai")?;
+        let token = load(&app).token.ok_or("No cloud account is linked")?;
         let c = http()?;
         let url = format!("{LICENSE_API_URL}{path}");
         let rb = match method.as_str() {
             "GET" => c.get(url),
             "POST" => c.post(url).json(&body.unwrap_or(Value::Null)),
-            _ => return Err("Galat method".to_string()),
+            _ => return Err("Invalid method".to_string()),
         };
-        let res = rb.bearer_auth(token).send().map_err(|e| format!("Cloud tak nahi pahunch saka: {e}"))?;
+        let res = rb.bearer_auth(token).send().map_err(|e| format!("Could not reach the cloud: {e}"))?;
         let status = res.status().as_u16();
         let body: Value = res.json().unwrap_or(Value::Null);
         Ok(json!({ "status": status, "body": body }))

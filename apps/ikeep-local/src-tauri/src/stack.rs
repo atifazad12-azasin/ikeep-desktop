@@ -106,7 +106,14 @@ fn runtime_dir(app: &AppHandle) -> PathBuf {
     if cfg!(debug_assertions) && dev.exists() {
         return dev;
     }
-    clean(app.path().resource_dir().map(|d| d.join("runtime")).unwrap_or(dev))
+    // Installed build: Tauri's resource layout can differ (runtime/, runtime/runtime/, ...), so pick the folder that really holds pg.
+    let base = clean(app.path().resource_dir().unwrap_or_else(|_| dev.clone()));
+    for c in [base.join("runtime"), base.join("runtime").join("runtime"), base.clone(), base.join("_up_").join("runtime")] {
+        if c.join("pg").join("bin").join("pg_ctl.exe").exists() {
+            return c;
+        }
+    }
+    base.join("runtime")
 }
 
 pub fn start(app: AppHandle) {
@@ -122,7 +129,7 @@ fn run_start(app: &AppHandle) -> Result<(), String> {
     let backend = rt.join("backend");
     for (p, what) in [(pg_bin.join("pg_ctl.exe"), "PostgreSQL"), (node.clone(), "Node"), (backend.join("dist").join("main.js"), "Backend")] {
         if !p.exists() {
-            return Err(format!("{what} runtime nahi mila ({}). Pehle `pnpm prepare:local` chalayen.", p.display()));
+            return Err(format!("{what} runtime not found ({}). Run `pnpm prepare:local` first.", p.display()));
         }
     }
 
@@ -131,7 +138,7 @@ fn run_start(app: &AppHandle) -> Result<(), String> {
     let logs = data.join("logs");
     let work = data.join("work");
     for d in [&data, &logs, &work, &data.join("uploads")] {
-        fs::create_dir_all(d).map_err(|e| format!("folder nahi bana {}: {e}", d.display()))?;
+        fs::create_dir_all(d).map_err(|e| format!("could not create folder {}: {e}", d.display()))?;
     }
 
     // per-install secrets (DB password, JWT key)
@@ -146,7 +153,7 @@ fn run_start(app: &AppHandle) -> Result<(), String> {
     };
 
     // ---- PostgreSQL ----
-    set(app, "db", "Database tayyar ho raha hai...");
+    set(app, "db", "Preparing database...");
     let pg_ctl = pg_bin.join("pg_ctl.exe");
     if !pgdata.join("PG_VERSION").exists() {
         let pw = data.join("pg.pw");
@@ -155,7 +162,7 @@ fn run_start(app: &AppHandle) -> Result<(), String> {
             .args(["-D", &s(&pgdata), "-U", "ikeep", "-E", "UTF8", "--locale=C", "-A", "scram-sha-256"])
             .arg(format!("--pwfile={}", s(&pw)))
             .output()
-            .map_err(|e| format!("initdb chal nahi saka: {e}"))?;
+            .map_err(|e| format!("could not run initdb: {e}"))?;
         let _ = fs::remove_file(&pw);
         if !out.status.success() {
             return Err(format!("initdb fail: {}", String::from_utf8_lossy(&out.stderr)));
@@ -171,7 +178,7 @@ fn run_start(app: &AppHandle) -> Result<(), String> {
             .map_err(|e| format!("pg_ctl start fail: {e}"))?
             .success();
         if !ok {
-            return Err(format!("PostgreSQL start nahi hua. Log dekhein: {}", logs.join("postgres.log").display()));
+            return Err(format!("PostgreSQL failed to start. See log: {}", logs.join("postgres.log").display()));
         }
     }
     *app.state::<Stack>().pg.lock().unwrap() = Some(PgPaths { pg_ctl: pg_ctl.clone(), data: pgdata.clone() });
@@ -184,7 +191,7 @@ fn run_start(app: &AppHandle) -> Result<(), String> {
     if !created.status.success() {
         let e = String::from_utf8_lossy(&created.stderr).to_string();
         if !e.contains("already exists") {
-            return Err(format!("database nahi bana: {e}"));
+            return Err(format!("could not create database: {e}"));
         }
     }
     let db_url = format!("postgresql://ikeep:{}@127.0.0.1:{PG_PORT}/ikeep?schema=public", secrets.pg_password);
@@ -208,7 +215,7 @@ fn run_start(app: &AppHandle) -> Result<(), String> {
 
 pub fn mark_ready(app: &AppHandle) {
     let st = app.state::<Stack>();
-    *st.status.lock().unwrap() = Status { step: "ready".into(), msg: "Tayyar".into(), ready: true, error: None };
+    *st.status.lock().unwrap() = Status { step: "ready".into(), msg: "Ready".into(), ready: true, error: None };
 }
 
 pub fn kill_backend(app: &AppHandle) {
@@ -225,7 +232,7 @@ pub fn bring_up(app: &AppHandle, c: &Ctx) -> Result<(), String> {
     let (node, backend, db_url, logs, work, data) = (&c.node, &c.backend, &c.db_url, c.data.join("logs"), c.data.join("work"), &c.data);
     let secrets = Secrets { pg_password: c.pg_password.clone(), jwt_secret: c.jwt_secret.clone() };
     // ---- schema migrations ----
-    set(app, "migrate", "Database update ho raha hai (pehli baar kuch minute lag sakte hain)...");
+    set(app, "migrate", "Updating database (the first run can take a few minutes)...");
     let mig = command(node)
         .arg(backend.join("node_modules").join("prisma").join("build").join("index.js"))
         .args(["migrate", "deploy"])
@@ -234,13 +241,13 @@ pub fn bring_up(app: &AppHandle, c: &Ctx) -> Result<(), String> {
         .env("CHECKPOINT_DISABLE", "1")
         .env("PRISMA_HIDE_UPDATE_MESSAGE", "1")
         .output()
-        .map_err(|e| format!("prisma chal nahi saka: {e}"))?;
+        .map_err(|e| format!("could not run prisma: {e}"))?;
     if !mig.status.success() {
         return Err(format!("Migration fail: {}{}", String::from_utf8_lossy(&mig.stdout), String::from_utf8_lossy(&mig.stderr)));
     }
 
     // ---- backend ----
-    set(app, "backend", "Server shuru ho raha hai...");
+    set(app, "backend", "Starting server...");
     if !tcp_open(API_PORT) {
         let log_path = logs.join("backend.log");
         let log = fs::OpenOptions::new().create(true).append(true).open(&log_path).map_err(|e| e.to_string())?;
@@ -261,7 +268,7 @@ pub fn bring_up(app: &AppHandle, c: &Ctx) -> Result<(), String> {
             .stdout(Stdio::from(log.try_clone().map_err(|e| e.to_string())?))
             .stderr(Stdio::from(log))
             .spawn()
-            .map_err(|e| format!("backend start nahi hua: {e}"))?;
+            .map_err(|e| format!("backend failed to start: {e}"))?;
         *app.state::<Stack>().backend.lock().unwrap() = Some(child);
 
         let deadline = Instant::now() + Duration::from_secs(120);
@@ -277,7 +284,7 @@ pub fn bring_up(app: &AppHandle, c: &Ctx) -> Result<(), String> {
                 }
             }
             if Instant::now() > deadline {
-                return Err(format!("Backend 2 minute mein tayyar nahi hua. Log: {}", log_path.display()));
+                return Err(format!("Backend was not ready within 2 minutes. Log: {}", log_path.display()));
             }
             std::thread::sleep(Duration::from_millis(500));
         }
