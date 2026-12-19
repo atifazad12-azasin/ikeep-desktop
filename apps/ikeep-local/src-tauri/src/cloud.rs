@@ -87,6 +87,30 @@ pub async fn cloud_login(app: AppHandle, email: String, password: String) -> Res
     .map_err(|e| e.to_string())?
 }
 
+/// Sends the cloud "forgot / set password" email (also how Google-signup accounts get a first password).
+#[tauri::command]
+pub async fn cloud_forgot_password(email: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let email = email.trim().to_lowercase();
+        if email.is_empty() {
+            return Err("Enter your cloud email first.".to_string());
+        }
+        let res = http()?
+            .post(format!("{LICENSE_API_URL}/auth/forgot-password"))
+            .json(&json!({ "email": email }))
+            .send()
+            .map_err(|e| format!("Could not reach the cloud (check your internet connection): {e}"))?;
+        let ok = res.status().is_success();
+        let body: Value = res.json().unwrap_or(Value::Null);
+        if !ok {
+            return Err(msg(&body, "Could not send the email. Please try again."));
+        }
+        Ok(json!({ "ok": true }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn cloud_logout(app: AppHandle) -> Result<(), String> {
     let _ = fs::remove_file(path(&app)?);

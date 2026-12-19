@@ -37,6 +37,7 @@ pub fn run() {
             backup::backup_open_folder,
             cloud::cloud_status,
             cloud::cloud_login,
+            cloud::cloud_forgot_password,
             cloud::cloud_logout,
             cloud::cloud_request,
             cloud::cloud_store_get,

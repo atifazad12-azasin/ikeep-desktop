@@ -247,7 +247,15 @@
               .catch(function (e) { busy = false; go.disabled = false; say(String(e), true); });
           };
           pw.onkeydown = function (e) { if (e.key === 'Enter') go.onclick(); };
-          [em, pw, go].forEach(function (n) { body.appendChild(n); });
+          var fp = el('button', 'margin-top:12px;border:0;background:none;color:#1170ac;cursor:pointer;font:inherit;font-size:13px;padding:0;text-decoration:underline', 'Forgot password / signed up with Google? Set a password');
+          fp.onclick = function () {
+            if (busy) return;
+            busy = true; say('Sending email...');
+            inv('cloud_forgot_password', { email: em.value })
+              .then(function () { busy = false; say('Email sent to ' + em.value.trim() + '. Open the link in that email, set a password, then come back here and link with that password.'); })
+              .catch(function (e) { busy = false; say(String(e), true); });
+          };
+          [em, pw, go, document.createElement('br'), fp].forEach(function (n) { body.appendChild(n); });
           return;
         }
         body.appendChild(el('p', 'margin:0;font-size:13px', 'Linked: ' + (s.name ? s.name + ' \u00b7 ' : '') + s.email));
