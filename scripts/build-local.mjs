@@ -37,7 +37,7 @@ const override = {
     targets: ["nsis"],
     windows: {
       webviewInstallMode: { type: "embedBootstrapper" },
-      nsis: { installMode: "currentUser", displayLanguageSelector: false, languages: ["English"] },
+      nsis: { installMode: "currentUser", displayLanguageSelector: false, languages: ["English"], installerIcon: "icons/icon.ico" },
     },
   },
   plugins: { updater: { pubkey, endpoints: [`${base}/latest.json`], windows: { installMode: "passive" } } },
