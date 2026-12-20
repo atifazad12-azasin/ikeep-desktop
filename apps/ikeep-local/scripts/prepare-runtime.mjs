@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { patchBackend } from "./patch-backend.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, "..");
@@ -83,6 +84,7 @@ if (want("backend")) {
   rm(stage);
   fs.mkdirSync(stage, { recursive: true });
   cp(path.join(BE, "dist"), path.join(stage, "dist"));
+  patchBackend(path.join(stage, "dist")); // desktop-only fixes on the compiled copy (ERP source stays untouched)
   cp(path.join(BE, "prisma"), path.join(stage, "prisma"));
   for (const f of ["package.json", "package-lock.json"]) fs.copyFileSync(path.join(BE, f), path.join(stage, f));
   log("Backend production dependencies");

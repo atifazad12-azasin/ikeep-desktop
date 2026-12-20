@@ -148,6 +148,7 @@
 
   // ---------------- Cloud sync (master data) ----------------
   var ORDER = ['categories', 'units', 'warehouses', 'customers', 'suppliers', 'products', 'employees', 'purchase_docs', 'sales_docs', 'receipts', 'supplier_payments'];
+  var DOCS = ['purchase_docs', 'sales_docs', 'receipts', 'supplier_payments'];
   var JWT = /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/;
 
   function localToken() {
@@ -185,6 +186,12 @@
     var local = function (m, p, b) { return lreq(base, tok, m, p, b); };
     var src = dir === 'down' ? cloud : local, dst = dir === 'down' ? local : cloud;
     var st = await inv('cloud_store_get'), cur = st.cursors || {};
+    // One-time: earlier syncs rejected some approved invoices (false "only X in stock" errors, now fixed in the backend patch).
+    // Re-pull all documents once; this is safe because documents are applied only if their id does not exist yet.
+    if (dir === 'down' && !cur._docsReset1) {
+      DOCS.forEach(function (e) { delete cur['down:' + e]; });
+      cur._docsReset1 = '1';
+    }
     var tot = { applied: 0, stale: 0, rejected: 0, errs: [] };
     for (var n = 0; n < ORDER.length; n++) {
       var ent = ORDER[n], key = dir + ':' + ent;
@@ -198,7 +205,8 @@
         if (!ch || !ch.rows.length) break;
         var ops = ch.rows.map(function (row) {
           var del = !!row.deletedAt;
-          return { operation_id: dir + ':' + ent + ':' + row.id + ':' + row.updatedAt, entity: ent, entity_id: row.id, op: del ? 'delete' : 'upsert', payload: del ? { reason: 'Sync' } : row, client_updated_at: row.updatedAt };
+          // ':r1' for documents: a new operation id so earlier "rejected" results (remembered by the server) are not replayed.
+          return { operation_id: dir + ':' + ent + ':' + row.id + ':' + row.updatedAt + (DOCS.indexOf(ent) >= 0 ? ':r1' : ''), entity: ent, entity_id: row.id, op: del ? 'delete' : 'upsert', payload: del ? { reason: 'Sync' } : row, client_updated_at: row.updatedAt };
         });
         var pr = await dst('POST', '/sync/push', { deviceId: 'desktop-sync', operations: ops });
         if (pr.status === 401) throw new Error(dir === 'down' ? 'Local login expired - sign in to the app again.' : 'Cloud login expired - unlink the account and link it again.');
@@ -305,6 +313,33 @@
       document.body.appendChild(b);
     }).catch(function () { /* offline / no feed */ });
   }
+
+  // ---------------- Document sharing (Share -> WhatsApp / Email) ----------------
+  // 1) The web app uploads the PDF to the API and puts the link in the message. Here the API is this computer
+  //    (127.0.0.1), so that link would be useless to the receiver. Refusing the upload makes the app save the
+  //    file to Downloads instead, so the user can attach it.
+  // 2) With no internet, wa.me / Gmail can't open (blank error tab): skip opening them and say where the file is.
+  function note(t) {
+    var d = el('div', 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483002;background:#101828;color:#fff;padding:10px 16px;border-radius:8px;font:13px system-ui,sans-serif;max-width:80vw;box-shadow:0 4px 16px rgba(0,0,0,.3)', t);
+    document.body.appendChild(d); setTimeout(function () { d.remove(); }, 5000);
+  }
+  var rawFetch = window.fetch;
+  window.fetch = function (input) {
+    try {
+      var u = typeof input === 'string' ? input : (input && input.url) || '';
+      if (/\/share\/file(\?|$)/.test(u) && /^https?:\/\/(127\.0\.0\.1|localhost)/i.test(u)) return Promise.reject(new TypeError('Link sharing is not available on this computer'));
+    } catch (e) { /* fall through */ }
+    return rawFetch.apply(this, arguments);
+  };
+  var rawOpen = window.open;
+  window.open = function (url) {
+    if (navigator.onLine === false && (!url || url === 'about:blank' || /wa\.me|mail\.google\.com|mailto:/i.test(url))) {
+      var stub = { closed: false, close: function () { stub.closed = true; } };
+      Object.defineProperty(stub, 'location', { value: { set href(v) { note('No internet - the file is saved in Downloads. Attach it when you are online.'); } } });
+      return stub;
+    }
+    return rawOpen.apply(this, arguments);
+  };
 
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 })();
