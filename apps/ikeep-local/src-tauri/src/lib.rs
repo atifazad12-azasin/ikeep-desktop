@@ -18,6 +18,19 @@ fn stack_info(app: tauri::AppHandle) -> serde_json::Value {
     serde_json::json!({ "dataDir": data, "logsDir": format!("{data}\\logs"), "apiBase": format!("http://127.0.0.1:{}/api", stack::API_PORT) })
 }
 
+// Opens WhatsApp / email links in the PC's default browser (the app window cannot open new tabs).
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    if !["https://wa.me/", "https://mail.google.com/", "mailto:"].iter().any(|p| url.starts_with(p)) {
+        return Err("Link not allowed.".into());
+    }
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url.as_str()])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
@@ -30,6 +43,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             stack_status,
             stack_info,
+            open_external,
             admin::admin_reset_password,
             backup::backup_create,
             backup::backup_list,

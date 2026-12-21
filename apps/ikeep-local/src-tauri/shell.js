@@ -192,7 +192,7 @@
       DOCS.forEach(function (e) { delete cur['down:' + e]; });
       cur._docsReset1 = '1';
     }
-    var tot = { applied: 0, stale: 0, rejected: 0, errs: [] };
+    var tot = { applied: 0, stale: 0, rejected: 0, pending: 0, errs: [] };
     for (var n = 0; n < ORDER.length; n++) {
       var ent = ORDER[n], key = dir + ':' + ent;
       for (;;) {
@@ -213,6 +213,7 @@
         if (pr.status >= 400) throw new Error(ent + ': ' + errOf(pr));
         var res = (pr.body && pr.body.results) || [];
         res.forEach(function (x) {
+          if (DOCS.indexOf(ent) >= 0 && x.serverRow && x.serverRow.approvalStatus === 'Pending') tot.pending++;
           if (x.status === 'applied') tot.applied++; else if (x.status === 'stale') tot.stale++;
           else if (x.status === 'rejected') { tot.rejected++; if (x.error && tot.errs.length < 5 && tot.errs.indexOf(ent + ': ' + x.error) < 0) tot.errs.push(ent + ': ' + x.error); }
         });
@@ -268,14 +269,14 @@
         }
         body.appendChild(el('p', 'margin:0;font-size:13px', 'Linked: ' + (s.name ? s.name + ' \u00b7 ' : '') + s.email));
         body.appendChild(el('p', 'margin:2px 0 4px;color:#667085;font-size:12px', 'Last sync: ' + (s.lastSync ? new Date(s.lastSync).toLocaleString() : 'never')));
-        body.appendChild(el('p', 'margin:6px 0 0;color:#667085;font-size:12px', 'Synced data: categories, units, warehouses, customers, suppliers, products, employees, plus approved purchase and sales documents, receipts and supplier payments (not cheque payments). The other side gives each document its own new number (the original number is kept in Custom Reference). Voided or later-edited documents are not synced. Only Approved documents are synced: approve any \"Pending Approval\" documents first, then run the sync. If a master record changes on both sides, the latest change wins.'));
+        body.appendChild(el('p', 'margin:6px 0 0;color:#667085;font-size:12px', 'Synced data: categories, units, warehouses, customers, suppliers, products, employees, plus approved purchase and sales documents, receipts and supplier payments (not cheque payments). Document numbers are kept; if a number is already used on the other side, a new one is given and the original is kept in Custom Reference. Voided or later-edited documents are not synced. Only Approved documents are synced: approve any \"Pending Approval\" documents first, then run the sync. If a master record changes on both sides, the latest change wins.'));
         function dirBtn(title, sub, dir, confirmText, pre) {
           var b = el('button', btnCss); b.appendChild(el('div', 'font-weight:600', title)); b.appendChild(el('div', 'font-size:12px;color:#667085;margin-top:2px', sub));
           var go = function () {
             busy = true; b.disabled = true; say('Starting...');
             Promise.resolve(pre ? pre() : null).then(function () { return runSync(dir, say); }).then(function (t) {
               busy = false; b.disabled = false;
-              say('Sync complete.\nApplied: ' + t.applied + ' \u00b7 skipped (older): ' + t.stale + ' \u00b7 reject: ' + t.rejected + (t.errs.length ? '\n' + t.errs.join('\n') : '') + (dir === 'down' ? '\n\nPress F5 to refresh the page and see the new data.' : ''), t.rejected > 0);
+              say('Sync complete.\nApplied: ' + t.applied + ' \u00b7 skipped (older): ' + t.stale + ' \u00b7 reject: ' + t.rejected + (t.errs.length ? '\n' + t.errs.join('\n') : '') + (t.pending ? '\n' + t.pending + ' document(s) are Pending Approval on the other side - approve them there, otherwise totals will not match.' : '') + (dir === 'down' ? '\n\nPress F5 to refresh the page and see the new data.' : ''), t.rejected > 0 || t.pending > 0);
               render2(); 
             }).catch(function (e) { busy = false; b.disabled = false; say(String(e && e.message || e), true); });
           };
@@ -331,15 +332,31 @@
     } catch (e) { /* fall through */ }
     return rawFetch.apply(this, arguments);
   };
+  // 3) The Windows share sheet does not work inside the app (it searches and then closes). Report "cannot share
+  //    files" so the web app saves the PDF to Downloads and opens WhatsApp / Gmail instead.
+  try { Object.defineProperty(navigator, 'canShare', { configurable: true, value: function () { return false; } }); } catch (e) { /* keep default */ }
+
+  var EXTERNAL = /^(https:\/\/wa\.me\/|https:\/\/mail\.google\.com\/|mailto:)/i;
+  function openExternal(url) {
+    if (navigator.onLine === false) { note('No internet - the file is saved in Downloads. Attach it when you are online.'); return; }
+    inv('open_external', { url: String(url) }).catch(function (e) { note('Could not open: ' + e); });
+  }
+  // The app window cannot open new tabs: the web app gets a stand-in tab and its link opens in the PC browser.
   var rawOpen = window.open;
   window.open = function (url) {
-    if (navigator.onLine === false && (!url || url === 'about:blank' || /wa\.me|mail\.google\.com|mailto:/i.test(url))) {
+    if (!url || url === 'about:blank' || EXTERNAL.test(url)) {
       var stub = { closed: false, close: function () { stub.closed = true; } };
-      Object.defineProperty(stub, 'location', { value: { set href(v) { note('No internet - the file is saved in Downloads. Attach it when you are online.'); } } });
+      Object.defineProperty(stub, 'location', { value: { set href(v) { openExternal(v); } } });
+      if (url && url !== 'about:blank') openExternal(url);
       return stub;
     }
     return rawOpen.apply(this, arguments);
   };
+  // Plain links ("Share text summary only") need the same treatment.
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest && e.target.closest('a[href]');
+    if (a && EXTERNAL.test(a.href)) { e.preventDefault(); openExternal(a.href); }
+  }, true);
 
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 })();
