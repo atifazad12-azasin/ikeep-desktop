@@ -30,6 +30,10 @@
 
   function mount() {
     if (/launcher\.html$/.test(location.pathname)) return;
+    // WebView2 can leave the scaled A4 preview (Invoice Settings, document previews) blank after scrolling: keep it on its own paint layer.
+    var fix = document.createElement('style');
+    fix.textContent = 'iframe[title="Document preview"]{will-change:transform;backface-visibility:hidden}';
+    document.head.appendChild(fix);
     // One slim tab on the right edge (mid-height) so it never sits on top of page buttons like "Save Invoice".
     var tab = el('button', 'position:fixed;right:0;top:55%;z-index:2147483000;width:22px;padding:14px 0;border:0;border-radius:8px 0 0 8px;background:#0a3868;color:#fff;font:600 11px system-ui,sans-serif;letter-spacing:.08em;writing-mode:vertical-rl;opacity:.55;cursor:pointer;box-shadow:-2px 2px 8px rgba(0,0,0,.25);transition:opacity .15s,width .15s', 'DESKTOP');
     tab.title = 'Backup / Cloud Sync';
@@ -55,6 +59,12 @@
     var rs = el('button', 'position:fixed;left:14px;bottom:14px;z-index:2147483000;padding:6px 10px;border:0;border-radius:999px;background:rgba(16,24,40,.7);color:#fff;font:600 11px system-ui,sans-serif;cursor:pointer;display:none', 'Forgot password?');
     rs.onclick = openReset;
     document.body.appendChild(rs);
+    // The web login page's own "Forgot password?" button has no action; open the local reset instead.
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest && e.target.closest('button');
+      if (!b || b === rs || b.textContent.trim() !== 'Forgot password?' || localToken()) return;
+      e.preventDefault(); openReset();
+    }, true);
     function tickReset() { rs.style.display = localToken() ? 'none' : ''; }
     tickReset(); setInterval(tickReset, 1500);
     setTimeout(checkUpdate, 8000);
@@ -261,7 +271,7 @@
             if (busy) return;
             busy = true; say('Sending email...');
             inv('cloud_forgot_password', { email: em.value })
-              .then(function () { busy = false; say('Email sent to ' + em.value.trim() + '. Open the link in that email, set a password, then come back here and link with that password.'); })
+              .then(function () { busy = false; say('Request sent. If ' + em.value.trim() + ' has a cloud account, a password link will arrive by email (check Spam too). Open it, set a password, then link here with that password. No email after a few minutes? Please contact support.'); })
               .catch(function (e) { busy = false; say(String(e), true); });
           };
           [em, pw, go, document.createElement('br'), fp].forEach(function (n) { body.appendChild(n); });
@@ -324,11 +334,38 @@
     var d = el('div', 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483002;background:#101828;color:#fff;padding:10px 16px;border-radius:8px;font:13px system-ui,sans-serif;max-width:80vw;box-shadow:0 4px 16px rgba(0,0,0,.3)', t);
     document.body.appendChild(d); setTimeout(function () { d.remove(); }, 5000);
   }
+  // Popup after every download (sample files, PDF, Excel): the app window has no browser download bar.
+  var dlBox = null, dlTimer = null;
+  window.__ikeepDownloaded = function (name, ok) {
+    if (dlBox) dlBox.remove();
+    clearTimeout(dlTimer);
+    var box = dlBox = el('div', 'position:fixed;right:20px;bottom:20px;z-index:2147483003;width:320px;max-width:90vw;background:#fff;color:#101828;border:1px solid #eaecf0;border-left:4px solid ' + (ok ? '#067647' : '#d92d20') + ';border-radius:10px;padding:14px 16px;box-shadow:0 12px 32px rgba(16,24,40,.25);font:13px system-ui,sans-serif');
+    box.appendChild(el('div', 'font-weight:700;margin-bottom:4px', ok ? 'File downloaded' : 'Download failed'));
+    box.appendChild(el('div', 'color:#475467;word-break:break-all', ok ? (name || 'File') + ' - saved in Downloads folder' : 'Please try again.'));
+    var row = el('div', 'display:flex;justify-content:flex-end;gap:8px;margin-top:10px');
+    var close = el('button', 'padding:6px 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer;font:inherit', 'Close');
+    close.onclick = function () { box.remove(); };
+    row.appendChild(close);
+    if (ok) {
+      var open = el('button', 'padding:6px 12px;border:0;border-radius:8px;background:#1170ac;color:#fff;font:inherit;font-weight:600;cursor:pointer', 'Open folder');
+      open.onclick = function () { inv('show_download', { name: name || '' }).catch(function () {}); box.remove(); };
+      row.appendChild(open);
+    }
+    box.appendChild(row);
+    document.body.appendChild(box);
+    dlTimer = setTimeout(function () { box.remove(); }, 8000);
+  };
+
+  var shareFile = null; // PDF / image the web app has just built for sharing
   var rawFetch = window.fetch;
-  window.fetch = function (input) {
+  window.fetch = function (input, init) {
     try {
       var u = typeof input === 'string' ? input : (input && input.url) || '';
-      if (/\/share\/file(\?|$)/.test(u) && /^https?:\/\/(127\.0\.0\.1|localhost)/i.test(u)) return Promise.reject(new TypeError('Link sharing is not available on this computer'));
+      if (/\/share\/file(\?|$)/.test(u) && /^https?:\/\/(127\.0\.0\.1|localhost)/i.test(u)) {
+        var f = init && init.body && init.body.get && init.body.get('file');
+        shareFile = f || null;
+        return Promise.reject(new TypeError('Link sharing is not available on this computer'));
+      }
     } catch (e) { /* fall through */ }
     return rawFetch.apply(this, arguments);
   };
@@ -337,9 +374,33 @@
   try { Object.defineProperty(navigator, 'canShare', { configurable: true, value: function () { return false; } }); } catch (e) { /* keep default */ }
 
   var EXTERNAL = /^(https:\/\/wa\.me\/|https:\/\/mail\.google\.com\/|mailto:)/i;
-  function openExternal(url) {
+  function launch(url) {
     if (navigator.onLine === false) { note('No internet - the file is saved in Downloads. Attach it when you are online.'); return; }
     inv('open_external', { url: String(url) }).catch(function (e) { note('Could not open: ' + e); });
+  }
+  // A WhatsApp / email link cannot carry a file. So the file is put on the Windows clipboard and the chat is
+  // opened without the typed message: the user only presses Ctrl+V to attach it.
+  function withoutText(url, name) {
+    try {
+      var u = new URL(url);
+      if (u.hostname === 'wa.me') {
+        var num = u.pathname.replace(/\D/g, '');
+        return num ? 'https://wa.me/' + num : 'https://wa.me/?text=' + encodeURIComponent(name); // no number: text needed for the contact list
+      }
+      if (u.hostname === 'mail.google.com') u.searchParams.delete('body');
+      return u.toString();
+    } catch (e) { return url; }
+  }
+  function openExternal(url) {
+    var f = shareFile; shareFile = null;
+    if (!f) { launch(url); return; }
+    f.arrayBuffer()
+      .then(function (buf) { return inv('share_copy', { name: f.name, data: Array.from(new Uint8Array(buf)) }); })
+      .then(function () {
+        note('File copied. Open the chat / email and press Ctrl+V to attach it.');
+        launch(withoutText(String(url), f.name));
+      })
+      .catch(function (e) { note('Could not copy the file (' + e + '). Attach it from Downloads.'); launch(url); });
   }
   // The app window cannot open new tabs: the web app gets a stand-in tab and its link opens in the PC browser.
   var rawOpen = window.open;

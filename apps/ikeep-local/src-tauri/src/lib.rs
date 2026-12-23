@@ -31,6 +31,41 @@ fn open_external(url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+// Puts the shared PDF / image on the Windows clipboard so it can be pasted (Ctrl+V) into WhatsApp or an email.
+#[tauri::command]
+fn share_copy(app: tauri::AppHandle, name: String, data: Vec<u8>) -> Result<(), String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("share");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = std::path::Path::new(&name).file_name().ok_or("Bad file name.")?;
+    let path = dir.join(file);
+    std::fs::write(&path, data).map_err(|e| e.to_string())?;
+    let mut cmd = std::process::Command::new("powershell");
+    // The path goes through an environment variable, never into the command text.
+    cmd.args(["-NoProfile", "-NonInteractive", "-STA", "-Command", "Set-Clipboard -LiteralPath $env:IKEEP_SHARE_FILE"])
+        .env("IKEEP_SHARE_FILE", &path);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // no console window
+    }
+    let status = cmd.status().map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err("Clipboard copy failed.".into()) }
+}
+
+// Shows a downloaded file in the Downloads folder (used by the "Downloaded" popup).
+#[tauri::command]
+fn show_download(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let path = dir.join(std::path::Path::new(&name).file_name().ok_or("Bad file name.")?);
+    let mut cmd = std::process::Command::new("explorer");
+    if path.exists() {
+        cmd.arg("/select,").arg(&path);
+    } else {
+        cmd.arg(&dir);
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
@@ -44,6 +79,8 @@ pub fn run() {
             stack_status,
             stack_info,
             open_external,
+            share_copy,
+            show_download,
             admin::admin_reset_password,
             backup::backup_create,
             backup::backup_list,
@@ -67,6 +104,14 @@ pub fn run() {
                 .inner_size(1366.0, 850.0)
                 .min_inner_size(1024.0, 640.0)
                 .initialization_script(include_str!("../shell.js"))
+                .on_download(|webview, event| {
+                    if let tauri::webview::DownloadEvent::Finished { path, success, .. } = event {
+                        let name = path.and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
+                        let name = serde_json::to_string(&name).unwrap_or_else(|_| "\"\"".into());
+                        let _ = webview.eval(&format!("window.__ikeepDownloaded && window.__ikeepDownloaded({name}, {success})"));
+                    }
+                    true // keep the default: save to Downloads
+                })
                 .build()?;
             let handle = app.handle().clone();
             std::thread::spawn(move || stack::start(handle));
