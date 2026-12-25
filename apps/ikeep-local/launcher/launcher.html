@@ -21,6 +21,7 @@
   button:hover{background:#0d5a8a} button:disabled{opacity:.5;cursor:default}
   .err{margin-top:12px;padding:10px 12px;border-radius:8px;background:#fef3f2;color:#b42318;font-size:13px;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
   .hide{display:none}
+  button.link{background:none;color:#1170ac;margin-top:8px;font-weight:500} button.link:hover{background:#f2f4f7}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 </style>
 </head>
@@ -37,7 +38,16 @@
     <p class="sub">The app could not start</p>
     <div class="err" id="failmsg"></div>
     <button onclick="location.reload()">Try again</button>
+    <button type="button" class="link netlink">Network settings</button>
   </div>
+
+  <form id="net" class="hide">
+    <p class="sub">Connect to the main computer<br />Turn on sharing there first (side tab &rarr; Network).</p>
+    <label>Main computer name or IP</label><input id="server" required placeholder="e.g. OFFICE-PC or 192.168.1.10" />
+    <div class="err hide" id="neterr"></div>
+    <button id="netbtn">Connect</button>
+    <button type="button" class="link" id="alone">Use this computer on its own</button>
+  </form>
 
   <form id="setup" class="hide">
     <p class="sub">First-time setup — create the admin account for your company.<br />A 15-day free trial will start.</p>
@@ -50,6 +60,7 @@
     <label>Password (at least 8 characters)</label><input id="password" type="password" required minlength="8" />
     <div class="err hide" id="seterr"></div>
     <button id="setbtn">Create account</button>
+    <button type="button" class="link netlink">Second computer? Connect to the main computer</button>
   </form>
 </div>
 
@@ -70,8 +81,17 @@
     }
     try {
       const st = await (await fetch(API + "/local/status")).json();
-      if (st.setupRequired) return showSetup();
-    } catch (e) { return showFail("Could not reach the server: " + e); }
+      if (st.setupRequired) {
+        const n = await invoke("network_status");
+        if (n.server) return showFail("Finish the first-time setup on the main computer (" + n.server + "), then try again.");
+        return showSetup();
+      }
+    } catch (e) {
+      const n = await invoke("network_status");
+      return showFail(n.server
+        ? "Could not reach the main computer (" + n.server + "). Check that iKeep is open there and sharing is on."
+        : "Could not reach the server: " + e);
+    }
     location.replace("/");
   }
 
@@ -97,6 +117,20 @@
       $("seterr").textContent = err.message; $("seterr").classList.remove("hide"); $("setbtn").disabled = false;
     }
   });
+
+  async function saveNetwork(server) {
+    $("netbtn").disabled = true; $("neterr").classList.add("hide");
+    try { await invoke("network_save", { server, share: false }); }
+    catch (err) { $("neterr").textContent = String(err); $("neterr").classList.remove("hide"); $("netbtn").disabled = false; }
+  }
+  document.querySelectorAll(".netlink").forEach((b) => b.addEventListener("click", async () => {
+    const n = await invoke("network_status");
+    $("server").value = n.server || "";
+    ["loading", "fail", "setup"].forEach((i) => $(i).classList.add("hide"));
+    $("net").classList.remove("hide"); $("server").focus();
+  }));
+  $("net").addEventListener("submit", (e) => { e.preventDefault(); saveNetwork($("server").value); });
+  $("alone").addEventListener("click", () => saveNetwork(null));
 
   boot();
 </script>

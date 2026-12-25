@@ -76,6 +76,18 @@ fn pg_args(cmd: &mut Command) {
     cmd.args(["-h", "127.0.0.1", "-p", &PG_PORT.to_string(), "-U", "ikeep"]);
 }
 
+/// Closes other connections and drops the database (works on PostgreSQL 10 as well as 16).
+fn drop_db(c: &Ctx, db: &str) -> Result<(), String> {
+    let kill = format!("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{db}' AND pid <> pg_backend_pid()");
+    for sql in [kill, format!("DROP DATABASE IF EXISTS {db}")] {
+        let mut x = pg(c, "psql.exe");
+        pg_args(&mut x);
+        x.args(["-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", &sql]);
+        run(x, "psql")?;
+    }
+    Ok(())
+}
+
 fn prune(c: &Ctx) {
     for (label, keep) in [("auto", KEEP_AUTO), ("prerestore", KEEP_PRERESTORE)] {
         for b in list_all(c).into_iter().filter(|b| b.label == label).skip(keep) {
@@ -135,10 +147,7 @@ fn restore_blocking(app: &AppHandle, name: &str) -> Result<(), String> {
 
     // restore into a scratch database first; the live one is replaced only if this succeeds
     let res = (|| -> Result<(), String> {
-        let mut x = pg(&c, "dropdb.exe");
-        pg_args(&mut x);
-        x.args(["--if-exists", "--force", "ikeep_restore"]);
-        run(x, "dropdb")?;
+        drop_db(&c, "ikeep_restore")?;
         let mut x = pg(&c, "createdb.exe");
         pg_args(&mut x);
         x.arg("ikeep_restore");
@@ -147,19 +156,15 @@ fn restore_blocking(app: &AppHandle, name: &str) -> Result<(), String> {
         pg_args(&mut x);
         x.args(["--no-owner", "--no-privileges", "-d", "ikeep_restore", &stack::s(&dir.join("db.dump"))]);
         run(x, "pg_restore")?;
-        for sql in ["DROP DATABASE IF EXISTS ikeep WITH (FORCE)", "ALTER DATABASE ikeep_restore RENAME TO ikeep"] {
-            let mut x = pg(&c, "psql.exe");
-            pg_args(&mut x);
-            x.args(["-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", sql]);
-            run(x, "psql")?;
-        }
+        drop_db(&c, "ikeep")?;
+        let mut x = pg(&c, "psql.exe");
+        pg_args(&mut x);
+        x.args(["-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", "ALTER DATABASE ikeep_restore RENAME TO ikeep"]);
+        run(x, "psql")?;
         Ok(())
     })();
     if let Err(e) = res {
-        let mut x = pg(&c, "dropdb.exe");
-        pg_args(&mut x);
-        x.args(["--if-exists", "--force", "ikeep_restore"]);
-        let _ = run(x, "dropdb");
+        let _ = drop_db(&c, "ikeep_restore");
         let _ = stack::bring_up(app, &c);
         stack::mark_ready(app);
         return Err(format!("Restore failed (your previous data is safe): {e}"));

@@ -123,6 +123,12 @@ pub fn start(app: AppHandle) {
 }
 
 fn run_start(app: &AppHandle) -> Result<(), String> {
+    // second computer on the LAN: no local database or backend, only a connection to the main computer
+    if let Some(server) = crate::net::load(app).server {
+        crate::net::start_proxy(server)?;
+        mark_ready(app);
+        return Ok(());
+    }
     let rt = runtime_dir(app);
     let pg_bin = rt.join("pg").join("bin");
     let node = rt.join("node").join("node.exe");
@@ -233,15 +239,21 @@ pub fn bring_up(app: &AppHandle, c: &Ctx) -> Result<(), String> {
     let secrets = Secrets { pg_password: c.pg_password.clone(), jwt_secret: c.jwt_secret.clone() };
     // ---- schema migrations ----
     set(app, "migrate", "Updating database (the first run can take a few minutes)...");
-    let mig = command(node)
-        .arg(backend.join("node_modules").join("prisma").join("build").join("index.js"))
-        .args(["migrate", "deploy"])
+    // 32-bit build ships migrate.js (Prisma CLI has no 32-bit engine)
+    let own = backend.join("migrate.js");
+    let mut cmd = command(node);
+    if own.exists() {
+        cmd.arg(&own);
+    } else {
+        cmd.arg(backend.join("node_modules").join("prisma").join("build").join("index.js")).args(["migrate", "deploy"]);
+    }
+    let mig = cmd
         .current_dir(backend)
         .env("DATABASE_URL", db_url)
         .env("CHECKPOINT_DISABLE", "1")
         .env("PRISMA_HIDE_UPDATE_MESSAGE", "1")
         .output()
-        .map_err(|e| format!("could not run prisma: {e}"))?;
+        .map_err(|e| format!("could not run migrations: {e}"))?;
     if !mig.status.success() {
         return Err(format!("Migration fail: {}{}", String::from_utf8_lossy(&mig.stdout), String::from_utf8_lossy(&mig.stderr)));
     }
@@ -257,6 +269,7 @@ pub fn bring_up(app: &AppHandle, c: &Ctx) -> Result<(), String> {
             .env("DATABASE_URL", db_url)
             .env("JWT_SECRET", &secrets.jwt_secret)
             .env("PORT", API_PORT.to_string())
+            .env("IKEEP_HOST", if crate::net::load(app).share { "0.0.0.0" } else { "127.0.0.1" })
             .env("NODE_ENV", "production")
             .env("LOCAL_MODE", "on")
             .env("HRM_ENABLED", "true")

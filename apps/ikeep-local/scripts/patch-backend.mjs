@@ -21,7 +21,19 @@ function patchFile(file, edits) {
   console.log(`patched: ${path.basename(file)}`);
 }
 
+// Fix 2 - LAN mode: listen only on this computer unless sharing is switched on (IKEEP_HOST set by the desktop app).
+function patchListen(distDir) {
+  const file = path.join(distDir, "main.js");
+  let s = fs.readFileSync(file, "utf8");
+  if (s.includes("IKEEP_HOST")) return;
+  const from = "await app.listen(port);";
+  if (!s.includes(from)) throw new Error("main.js: app.listen nahi mila");
+  fs.writeFileSync(file, s.replace(from, "await app.listen(port, process.env.IKEEP_HOST || '127.0.0.1');"));
+  console.log("patched: main.js");
+}
+
 export function patchBackend(distDir) {
+  patchListen(distDir);
   patchFile(path.join(distDir, "sales", "sales.service.js"), [
     ["async create(companyId, dto, user, clientId) {", "async create(companyId, dto, user, clientId, skipStockCheck = false) {", 1],
     ["if (dto.kind === 'invoice') {", "if (dto.kind === 'invoice' && !skipStockCheck) {", 1],

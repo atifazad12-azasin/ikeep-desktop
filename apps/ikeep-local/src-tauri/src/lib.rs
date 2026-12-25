@@ -2,6 +2,7 @@
 mod admin;
 mod backup;
 mod cloud;
+mod net;
 mod stack;
 mod update;
 
@@ -78,6 +79,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             stack_status,
             stack_info,
+            net::network_status,
+            net::network_save,
             open_external,
             share_copy,
             show_download,

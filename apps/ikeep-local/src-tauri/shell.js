@@ -5,6 +5,7 @@
   var inv = function (c, a) { return window.__TAURI__.core.invoke(c, a); };
   var el = function (t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
   var busy = false;
+  var secondPc = false; // true when this computer is connected to a main computer (LAN)
 
   // Professional confirm dialog (replaces the browser's "tauri.localhost says" box).
   function askConfirm(title, text, okLabel, danger) {
@@ -30,6 +31,22 @@
 
   function mount() {
     if (/launcher\.html$/.test(location.pathname)) return;
+    // Activated PC ("Custom" plan = license): show the expiry banner only in the last 4 days.
+    // It renews itself on every online check, so earlier warnings are just noise.
+    function tidyBanner() {
+      document.querySelectorAll('a,button').forEach(function (link) {
+        if (link.textContent.trim() !== 'Renew / Upgrade') return;
+        for (var box = link.parentElement, i = 0; box && i < 3; box = box.parentElement, i++) {
+          var m = box.textContent.match(/Custom plan expires on .*?\((\d+) days? left\)/);
+          if (!m) continue;
+          var want = +m[1] > 4 ? 'none' : '';
+          if (box.style.display !== want) box.style.display = want;
+          return;
+        }
+      });
+    }
+    tidyBanner();
+    new MutationObserver(tidyBanner).observe(document.body, { childList: true, subtree: true, characterData: true });
     // WebView2 can leave the scaled A4 preview (Invoice Settings, document previews) blank after scrolling: keep it on its own paint layer.
     var fix = document.createElement('style');
     fix.textContent = 'iframe[title="Document preview"]{will-change:transform;backface-visibility:hidden}';
@@ -45,7 +62,10 @@
       e.stopPropagation();
       if (menu) { closeMenu(); return; }
       menu = el('div', 'position:fixed;right:34px;top:55%;z-index:2147483000;min-width:200px;background:#fff;border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(16,24,40,.25);font:13px system-ui,sans-serif;border:1px solid #eaecf0');
-      [['Cloud Sync', 'Sync data with the website', openSync], ['Backup / Restore', 'Create or restore data backups', openPanel]].forEach(function (it) {
+      var items = [['Network (LAN)', 'Use iKeep on more than one computer', openNetwork]];
+      // backup and cloud sync work on the computer that holds the data
+      if (!secondPc) items.unshift(['Cloud Sync', 'Sync data with the website', openSync], ['Backup / Restore', 'Create or restore data backups', openPanel]);
+      items.forEach(function (it) {
         var b = el('button', 'display:block;width:100%;text-align:left;padding:9px 12px;border:0;background:none;border-radius:8px;cursor:pointer;font:inherit;color:#101828');
         b.appendChild(el('div', 'font-weight:600', it[0])); b.appendChild(el('div', 'font-size:11px;color:#667085;margin-top:1px', it[1]));
         b.onmouseenter = function () { b.style.background = '#f2f4f7'; }; b.onmouseleave = function () { b.style.background = 'none'; };
@@ -63,9 +83,11 @@
     document.addEventListener('click', function (e) {
       var b = e.target && e.target.closest && e.target.closest('button');
       if (!b || b === rs || b.textContent.trim() !== 'Forgot password?' || localToken()) return;
-      e.preventDefault(); openReset();
+      e.preventDefault();
+      if (secondPc) note('Reset the password on the main computer.'); else openReset();
     }, true);
-    function tickReset() { rs.style.display = localToken() ? 'none' : ''; }
+    function tickReset() { rs.style.display = localToken() || secondPc ? 'none' : ''; }
+    inv('network_status').then(function (n) { secondPc = !!n.server; tickReset(); }).catch(function () {});
     tickReset(); setInterval(tickReset, 1500);
     setTimeout(checkUpdate, 8000);
   }
@@ -125,6 +147,51 @@
     refresh();
   }
 
+
+  // ---------------- Network (LAN) ----------------
+  function openNetwork() {
+    inv('network_status').then(function (n) {
+      var ov = el('div', 'position:fixed;inset:0;z-index:2147483001;background:rgba(16,24,40,.55);display:flex;align-items:center;justify-content:center;font:14px system-ui,sans-serif;color:#101828');
+      var box = el('div', 'width:460px;max-width:92vw;background:#fff;border-radius:14px;padding:22px;box-shadow:0 24px 48px rgba(0,0,0,.3)');
+      var head = el('div', 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px');
+      head.appendChild(el('h3', 'margin:0;font-size:17px', 'Network (LAN)'));
+      var x = el('button', 'border:0;background:none;font-size:20px;cursor:pointer;color:#667085', '\u00d7');
+      x.onclick = function () { ov.remove(); };
+      head.appendChild(x); box.appendChild(head);
+      var main = 'width:100%;margin-top:12px;padding:10px;border:0;border-radius:8px;background:#1170ac;color:#fff;font-weight:600;cursor:pointer';
+      var plain = 'width:100%;margin-top:8px;padding:10px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer;font:inherit';
+      var msg = el('div', 'margin-top:10px;font-size:13px;white-space:pre-wrap;color:#b42318');
+      function save(server, share, title, text) {
+        askConfirm(title, text + '\n\nThe app will restart.', 'Continue').then(function (yes) {
+          if (!yes) return;
+          msg.textContent = 'Please wait...';
+          inv('network_save', { server: server, share: share }).catch(function (e) { msg.textContent = String(e); });
+        });
+      }
+      function btn(css, label, fn) { var b = el('button', css, label); b.onclick = fn; box.appendChild(b); return b; }
+      function info(t) { box.appendChild(el('p', 'margin:8px 0 0;color:#475467;font-size:13px;line-height:1.5;white-space:pre-line', t)); }
+      if (n.server) {
+        info('This computer is connected to the main computer: ' + n.server);
+        btn(plain, 'Disconnect (use this computer on its own)', function () {
+          save(null, false, 'Disconnect?', 'This computer will use its own separate data again.');
+        });
+      } else {
+        info(n.share
+          ? 'Sharing is ON. On the other computer enter:\n' + (n.name || '') + (n.ip ? '   or   ' + n.ip : '') + '\nKeep iKeep open on this computer.'
+          : 'Sharing is OFF. Only this computer can use the data.');
+        btn(main, n.share ? 'Turn sharing off' : 'Turn sharing on (main computer)', function () {
+          save(null, !n.share, n.share ? 'Turn sharing off?' : 'Turn sharing on?', n.share ? 'Other computers will be disconnected.' : 'Use this only on your own office network. If Windows Firewall asks, click "Allow access".');
+        });
+        var inp = el('input', 'width:100%;box-sizing:border-box;padding:9px 10px;margin-top:18px;border:1px solid #d0d5dd;border-radius:8px;font:inherit');
+        inp.placeholder = 'Main computer name or IP'; box.appendChild(inp);
+        btn(plain, 'Connect this computer to the main computer', function () {
+          if (!inp.value.trim()) { msg.textContent = 'Enter the name or IP of the main computer.'; return; }
+          save(inp.value, false, 'Connect to the main computer?', 'This computer will show the data of the main computer. Its own data is kept but not shown.');
+        });
+      }
+      box.appendChild(msg); ov.appendChild(box); document.body.appendChild(ov);
+    });
+  }
 
   // ---------------- Local password reset (only while logged out) ----------------
   function openReset() {

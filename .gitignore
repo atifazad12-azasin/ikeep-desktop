@@ -27,4 +27,5 @@ package-lock.json
 
 # standalone app: generated runtime (PostgreSQL, Node, backend build, web build)
 apps/ikeep-local/src-tauri/runtime
+apps/ikeep-local/src-tauri/runtime32
 apps/ikeep-local/.cache

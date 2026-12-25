@@ -25,7 +25,10 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
     }
     let up = app.updater().map_err(|e| e.to_string())?;
     let u = up.check().await.map_err(|e| e.to_string())?.ok_or("No new update available")?;
-    crate::backup::backup_create(app.clone()).await.map_err(|e| format!("Could not create a backup before the update: {e}"))?;
+    // a second computer has no database to back up
+    if crate::net::load(&app).server.is_none() {
+        crate::backup::backup_create(app.clone()).await.map_err(|e| format!("Could not create a backup before the update: {e}"))?;
+    }
     let bytes = u.download(|_, _| {}, || {}).await.map_err(|e| format!("Download failed: {e}"))?;
     stack::stop(&app);
     if let Err(e) = u.install(bytes) {
