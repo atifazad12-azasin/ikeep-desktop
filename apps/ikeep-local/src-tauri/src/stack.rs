@@ -284,7 +284,7 @@ pub fn bring_up(app: &AppHandle, c: &Ctx) -> Result<(), String> {
             .map_err(|e| format!("backend failed to start: {e}"))?;
         *app.state::<Stack>().backend.lock().unwrap() = Some(child);
 
-        let deadline = Instant::now() + Duration::from_secs(120);
+        let deadline = Instant::now() + Duration::from_secs(600);
         loop {
             if tcp_open(API_PORT) {
                 break;
@@ -297,7 +297,7 @@ pub fn bring_up(app: &AppHandle, c: &Ctx) -> Result<(), String> {
                 }
             }
             if Instant::now() > deadline {
-                return Err(format!("Backend was not ready within 2 minutes. Log: {}", log_path.display()));
+                return Err(format!("Backend was not ready within 10 minutes. Log: {}", log_path.display()));
             }
             std::thread::sleep(Duration::from_millis(500));
         }

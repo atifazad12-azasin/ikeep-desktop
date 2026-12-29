@@ -62,7 +62,7 @@ for (const arch of selected) {
       targets: ["nsis"],
       ...(arch === "x86" ? { resources: { "runtime32/": "runtime/" } } : {}),
       windows: {
-        webviewInstallMode: { type: "embedBootstrapper" },
+        webviewInstallMode: { type: "offlineInstaller" },
         nsis: { installMode: "currentUser", displayLanguageSelector: false, languages: ["English"], installerIcon: "icons/icon.ico" },
       },
     },
